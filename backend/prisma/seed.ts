@@ -1,0 +1,487 @@
+import 'dotenv/config';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { hash } from 'bcrypt';
+import {
+  PrismaClient,
+  ReservationStatus,
+  TableShape,
+  UserRole,
+} from '../src/generated/prisma/client';
+
+const CANVAS = { width: 800, height: 500 };
+/** Prostor za stolice oko svakog stola. */
+const CHAIR_MARGIN = 25;
+const TIME_ZONE = 'Europe/Belgrade';
+const BCRYPT_ROUNDS = 10;
+
+/** Samo za lokalni razvoj; seed odbija da radi u produkciji. */
+const TEST_ADMIN = {
+  email: 'admin@tableflow.rs',
+  password: 'Admin123!',
+  name: 'Test Admin',
+  restaurantSlug: 'kafana-stara-srbija',
+};
+
+interface TableSeed {
+  tableNumber: number;
+  capacity: number;
+  shape: TableShape;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+}
+
+interface ZoneSeed {
+  name: string;
+  tables: TableSeed[];
+}
+
+interface ReservationSeed {
+  /** Fiksan ID: ponovni seed ažurira isti red umesto da pravi nov. */
+  id: string;
+  tableNumber: number;
+  /** "HH:mm" danas, po beogradskom vremenu. */
+  start: string;
+  end: string;
+  guestCount: number;
+  guestName: string;
+  guestPhone: string | null;
+  status: ReservationStatus;
+}
+
+interface RestaurantSeed {
+  slug: string;
+  name: string;
+  description: string;
+  address: string;
+  city: string;
+  openingTime: string;
+  closingTime: string;
+  zones: ZoneSeed[];
+  reservations: ReservationSeed[];
+}
+
+function round(
+  tableNumber: number,
+  capacity: number,
+  x: number,
+  y: number,
+  diameter: number,
+): TableSeed {
+  return {
+    tableNumber,
+    capacity,
+    shape: TableShape.ROUND,
+    x,
+    y,
+    width: diameter,
+    height: diameter,
+    rotation: 0,
+  };
+}
+
+function rect(
+  tableNumber: number,
+  capacity: number,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  rotation = 0,
+): TableSeed {
+  return {
+    tableNumber,
+    capacity,
+    shape: TableShape.RECTANGLE,
+    x,
+    y,
+    width,
+    height,
+    rotation,
+  };
+}
+
+const restaurants: RestaurantSeed[] = [
+  {
+    slug: 'kafana-stara-srbija',
+    name: 'Kafana Stara Srbija',
+    description:
+      'Tradicionalna srpska kuhinja, roštilj na ćumur i starogradska muzika.',
+    address: 'Trg republike 12',
+    city: 'Niš',
+    openingTime: '09:00',
+    closingTime: '00:00',
+    zones: [
+      {
+        name: 'Glavna sala',
+        tables: [
+          round(1, 2, 60, 60, 70),
+          round(2, 4, 225, 50, 90),
+          rect(3, 6, 420, 55, 150, 80),
+          round(4, 2, 670, 60, 70),
+          rect(5, 8, 80, 310, 200, 90),
+          rect(6, 6, 480, 310, 160, 90),
+        ],
+      },
+      {
+        name: 'Bašta',
+        tables: [
+          round(7, 4, 70, 60, 90),
+          rect(8, 4, 330, 60, 110, 80),
+          round(9, 4, 620, 60, 90),
+          rect(10, 4, 80, 320, 90, 90, 45),
+          rect(11, 8, 290, 325, 200, 80),
+          round(12, 6, 610, 300, 110),
+        ],
+      },
+    ],
+    reservations: [
+      {
+        id: '00000000-0000-4000-8000-000000000101',
+        tableNumber: 2,
+        start: '12:00',
+        end: '14:00',
+        guestCount: 3,
+        guestName: 'Milica Stojanović',
+        guestPhone: '+381 60 000 0101',
+        status: ReservationStatus.COMPLETED,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000102',
+        tableNumber: 6,
+        start: '16:00',
+        end: '18:00',
+        guestCount: 5,
+        guestName: 'Gost bez rezervacije',
+        guestPhone: null,
+        status: ReservationStatus.WALK_IN,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000103',
+        tableNumber: 5,
+        start: '18:00',
+        end: '20:00',
+        guestCount: 8,
+        guestName: 'Nikola Petrović',
+        guestPhone: '+381 60 000 0103',
+        status: ReservationStatus.CONFIRMED,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000104',
+        tableNumber: 5,
+        start: '20:00',
+        end: '22:00',
+        guestCount: 7,
+        guestName: 'Jelena Ilić',
+        guestPhone: '+381 60 000 0104',
+        status: ReservationStatus.CONFIRMED,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000105',
+        tableNumber: 9,
+        start: '19:30',
+        end: '21:30',
+        guestCount: 4,
+        guestName: 'Stefan Marković',
+        guestPhone: '+381 60 000 0105',
+        status: ReservationStatus.HELD,
+      },
+    ],
+  },
+  {
+    slug: 'bistro-terasa',
+    name: 'Bistro Terasa',
+    description:
+      'Moderan bistro sa sezonskim jelovnikom, domaćim vinima i terasom.',
+    address: 'Kosančićev venac 8',
+    city: 'Beograd',
+    openingTime: '08:00',
+    closingTime: '23:00',
+    zones: [
+      {
+        name: 'Glavna sala',
+        tables: [
+          rect(1, 2, 60, 55, 80, 70),
+          rect(2, 2, 220, 55, 80, 70),
+          round(3, 4, 390, 50, 90),
+          rect(4, 6, 600, 60, 80, 150),
+          round(5, 6, 90, 300, 110),
+          rect(6, 8, 310, 320, 210, 85),
+        ],
+      },
+      {
+        name: 'Bašta',
+        tables: [
+          round(7, 2, 70, 70, 70),
+          round(8, 2, 240, 70, 70),
+          rect(9, 4, 440, 60, 90, 90, 45),
+          round(10, 4, 650, 60, 90),
+          rect(11, 6, 100, 320, 160, 80),
+          round(12, 6, 480, 300, 110),
+        ],
+      },
+    ],
+    reservations: [
+      {
+        id: '00000000-0000-4000-8000-000000000201',
+        tableNumber: 1,
+        start: '09:00',
+        end: '11:00',
+        guestCount: 2,
+        guestName: 'Ana Kovačević',
+        guestPhone: '+381 60 000 0201',
+        status: ReservationStatus.COMPLETED,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000202',
+        tableNumber: 3,
+        start: '13:00',
+        end: '15:00',
+        guestCount: 4,
+        guestName: 'Marko Đorđević',
+        guestPhone: '+381 60 000 0202',
+        status: ReservationStatus.CONFIRMED,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000203',
+        tableNumber: 12,
+        start: '19:00',
+        end: '21:00',
+        guestCount: 6,
+        guestName: 'Ivana Nikolić',
+        guestPhone: '+381 60 000 0203',
+        status: ReservationStatus.CONFIRMED,
+      },
+      {
+        id: '00000000-0000-4000-8000-000000000204',
+        tableNumber: 6,
+        start: '20:00',
+        end: '22:00',
+        guestCount: 8,
+        guestName: 'Luka Pavlović',
+        guestPhone: '+381 60 000 0204',
+        status: ReservationStatus.CANCELLED,
+      },
+    ],
+  },
+];
+
+/** Pravougaonik koji obuhvata rotirani sto zajedno sa stolicama. */
+function footprint(table: TableSeed) {
+  const angle = (table.rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(angle));
+  const sin = Math.abs(Math.sin(angle));
+  const halfWidth = (table.width * cos + table.height * sin) / 2 + CHAIR_MARGIN;
+  const halfHeight =
+    (table.width * sin + table.height * cos) / 2 + CHAIR_MARGIN;
+  const centerX = table.x + table.width / 2;
+  const centerY = table.y + table.height / 2;
+  return {
+    left: centerX - halfWidth,
+    right: centerX + halfWidth,
+    top: centerY - halfHeight,
+    bottom: centerY + halfHeight,
+  };
+}
+
+function assertValidLayout(restaurant: RestaurantSeed): void {
+  for (const zone of restaurant.zones) {
+    const boxes = zone.tables.map((table) => ({
+      tableNumber: table.tableNumber,
+      ...footprint(table),
+    }));
+    const label = `${restaurant.name} / ${zone.name}`;
+
+    boxes.forEach((a, index) => {
+      if (
+        a.left < 0 ||
+        a.top < 0 ||
+        a.right > CANVAS.width ||
+        a.bottom > CANVAS.height
+      ) {
+        throw new Error(`${label}: sto ${a.tableNumber} izlazi van platna`);
+      }
+      for (const b of boxes.slice(index + 1)) {
+        if (
+          a.left < b.right &&
+          b.left < a.right &&
+          a.top < b.bottom &&
+          b.top < a.bottom
+        ) {
+          throw new Error(
+            `${label}: stolovi ${a.tableNumber} i ${b.tableNumber} se preklapaju`,
+          );
+        }
+      }
+    });
+  }
+}
+
+/** Pretvara današnje "HH:mm" u beogradskoj zoni u tačan trenutak (UTC). */
+function todayAt(time: string, now: Date): Date {
+  const localDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: TIME_ZONE,
+  }).format(now);
+  const asUtc = new Date(`${localDate}T${time}:00Z`);
+  const offsetName = new Intl.DateTimeFormat('en-US', {
+    timeZone: TIME_ZONE,
+    timeZoneName: 'longOffset',
+  })
+    .formatToParts(asUtc)
+    .find((part) => part.type === 'timeZoneName')?.value;
+  const offset = offsetName?.replace('GMT', '') || 'Z';
+  return new Date(`${localDate}T${time}:00${offset}`);
+}
+
+const BLOCKING_STATUSES: ReservationStatus[] = [
+  ReservationStatus.HELD,
+  ReservationStatus.CONFIRMED,
+  ReservationStatus.WALK_IN,
+];
+
+async function seed(prisma: PrismaClient): Promise<void> {
+  restaurants.forEach(assertValidLayout);
+
+  const now = new Date();
+  const passwordHash = await hash(TEST_ADMIN.password, BCRYPT_ROUNDS);
+
+  await prisma.$transaction(
+    async (tx) => {
+      for (const { zones, reservations, ...details } of restaurants) {
+        const restaurant = await tx.restaurant.upsert({
+          where: { slug: details.slug },
+          create: details,
+          update: details,
+        });
+
+        const tableIds = new Map<number, string>();
+        for (const zoneSeed of zones) {
+          const zoneKey = { restaurantId: restaurant.id, name: zoneSeed.name };
+          const zone = await tx.floorZone.upsert({
+            where: { restaurantId_name: zoneKey },
+            create: zoneKey,
+            update: {},
+          });
+
+          for (const tableSeed of zoneSeed.tables) {
+            const data = {
+              ...tableSeed,
+              zoneId: zone.id,
+              restaurantId: restaurant.id,
+            };
+            const table = await tx.restaurantTable.upsert({
+              where: {
+                restaurantId_tableNumber: {
+                  restaurantId: restaurant.id,
+                  tableNumber: tableSeed.tableNumber,
+                },
+              },
+              create: data,
+              update: data,
+            });
+            tableIds.set(table.tableNumber, table.id);
+          }
+        }
+
+        const seedIds = reservations.map(({ id }) => id);
+        for (const reservation of reservations) {
+          const { id, tableNumber, start, end, ...guest } = reservation;
+          const tableId = tableIds.get(tableNumber);
+          if (!tableId) {
+            throw new Error(`${details.name}: ne postoji sto ${tableNumber}`);
+          }
+          const startTime = todayAt(start, now);
+          const endTime = todayAt(end, now);
+
+          // Ručno unete rezervacije imaju prednost nad test podacima.
+          const conflict = BLOCKING_STATUSES.includes(guest.status)
+            ? await tx.reservation.findFirst({
+                where: {
+                  id: { notIn: seedIds },
+                  tableId,
+                  status: { in: BLOCKING_STATUSES },
+                  startTime: { lt: endTime },
+                  endTime: { gt: startTime },
+                },
+              })
+            : null;
+          if (conflict) {
+            console.warn(
+              `${details.name}: sto ${tableNumber} je zauzet ${start}-${end}, preskačem test rezervaciju`,
+            );
+            continue;
+          }
+
+          const data = {
+            ...guest,
+            tableId,
+            restaurantId: restaurant.id,
+            startTime,
+            endTime,
+            expiresAt:
+              guest.status === ReservationStatus.HELD
+                ? new Date(now.getTime() + 10 * 60 * 1000)
+                : null,
+          };
+          await tx.reservation.upsert({
+            where: { id },
+            create: { id, ...data },
+            update: data,
+          });
+        }
+      }
+
+      const { id: restaurantId } = await tx.restaurant.findUniqueOrThrow({
+        where: { slug: TEST_ADMIN.restaurantSlug },
+      });
+      const admin = {
+        name: TEST_ADMIN.name,
+        role: UserRole.ADMIN,
+        passwordHash,
+        restaurantId,
+      };
+      await tx.user.upsert({
+        where: { email: TEST_ADMIN.email },
+        create: { email: TEST_ADMIN.email, ...admin },
+        update: admin,
+      });
+    },
+    { timeout: 30_000 },
+  );
+
+  console.log(
+    `Seed završen: ${await prisma.restaurant.count()} restorana, ` +
+      `${await prisma.floorZone.count()} zona, ` +
+      `${await prisma.restaurantTable.count()} stolova, ` +
+      `${await prisma.reservation.count()} rezervacija, ` +
+      `${await prisma.user.count()} korisnika.`,
+  );
+}
+
+async function main(): Promise<void> {
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'Seed sadrži test nalog i ne sme da se pokrene u produkciji',
+    );
+  }
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error('DATABASE_URL nije podešen (vidi .env.example)');
+  }
+
+  const prisma = new PrismaClient({
+    adapter: new PrismaPg({ connectionString }),
+  });
+  try {
+    await seed(prisma);
+  } finally {
+    await prisma.$disconnect();
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(error);
+  process.exitCode = 1;
+});

@@ -1,0 +1,122 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+// URL baze se podešava u prisma.config.ts
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  ADMIN
+  STAFF
+  GUEST
+}
+
+enum TableShape {
+  ROUND
+  RECTANGLE
+}
+
+enum ReservationStatus {
+  HELD
+  CONFIRMED
+  WALK_IN
+  CANCELLED
+  COMPLETED
+}
+
+model User {
+  id           String      @id @default(uuid()) @db.Uuid
+  email        String      @unique
+  passwordHash String
+  name         String
+  role         UserRole    @default(GUEST)
+  restaurantId String?     @db.Uuid
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+
+  @@index([restaurantId])
+}
+
+model Restaurant {
+  id           String            @id @default(uuid()) @db.Uuid
+  name         String
+  slug         String            @unique
+  description  String?
+  address      String
+  city         String
+  /// "HH:mm", lokalno vreme
+  openingTime  String            @db.VarChar(5)
+  /// "HH:mm", lokalno vreme; može biti i posle ponoći, npr. "01:00"
+  closingTime  String            @db.VarChar(5)
+  imageUrl     String?
+  users        User[]
+  zones        FloorZone[]
+  tables       RestaurantTable[]
+  reservations Reservation[]
+  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([city])
+}
+
+model FloorZone {
+  id           String            @id @default(uuid()) @db.Uuid
+  name         String
+  restaurantId String            @db.Uuid
+  restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tables       RestaurantTable[]
+
+  @@unique([restaurantId, name])
+}
+
+/// x/y je gornji levi ugao stola na platnu zone (800x500).
+model RestaurantTable {
+  id           String        @id @default(uuid()) @db.Uuid
+  tableNumber  Int
+  capacity     Int
+  shape        TableShape
+  x            Float
+  y            Float
+  width        Float
+  height       Float
+  /// Stepeni, oko centra stola
+  rotation     Float         @default(0)
+  zoneId       String        @db.Uuid
+  zone         FloorZone     @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  restaurantId String        @db.Uuid
+  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  reservations Reservation[]
+
+  @@unique([restaurantId, tableNumber])
+  @@index([zoneId])
+}
+
+/// Migracija dodatno sadrži CHECK i EXCLUDE ograničenja (reservation_time_valid,
+/// reservation_no_overlap) koja Prisma šema ne ume da izrazi.
+model Reservation {
+  id           String            @id @default(uuid()) @db.Uuid
+  restaurantId String            @db.Uuid
+  restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tableId      String            @db.Uuid
+  table        RestaurantTable   @relation(fields: [tableId], references: [id], onDelete: Restrict)
+  startTime    DateTime          @db.Timestamptz(3)
+  endTime      DateTime          @db.Timestamptz(3)
+  guestCount   Int
+  guestName    String
+  /// Walk-in gost ne mora da ostavi broj
+  guestPhone   String?
+  status       ReservationStatus @default(HELD)
+  /// Samo za HELD
+  expiresAt    DateTime?         @db.Timestamptz(3)
+  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
+
+  @@index([tableId, startTime, endTime])
+  @@index([restaurantId, startTime])
+  @@index([status, expiresAt])
+}
