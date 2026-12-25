@@ -2,7 +2,13 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { ConfirmRequest, HoldRequest, Reservation } from '../models/api.models';
+import {
+  ConfirmRequest,
+  HoldRequest,
+  Reservation,
+  StaffReservation,
+  WalkInRequest,
+} from '../models/api.models';
 
 @Injectable({ providedIn: 'root' })
 export class ReservationsApi {
@@ -17,7 +23,23 @@ export class ReservationsApi {
     return this.http.post<Reservation>(`${this.url}/${id}/confirm`, request);
   }
 
-  cancel(id: string): Observable<Reservation> {
-    return this.http.patch<Reservation>(`${this.url}/${id}/status`, { status: 'CANCELLED' });
+  /** Gost odustaje od zaključanog stola. */
+  release(id: string): Observable<Reservation> {
+    return this.http.post<Reservation>(`${this.url}/${id}/release`, {});
+  }
+
+  /** Samo za osoblje; restoran se određuje iz prijave. */
+  listForDay(date: string): Observable<StaffReservation[]> {
+    return this.http.get<StaffReservation[]>(this.url, { params: { date } });
+  }
+
+  /** Samo za osoblje. */
+  walkIn(request: WalkInRequest): Observable<Reservation> {
+    return this.http.post<Reservation>(`${this.url}/walk-in`, request);
+  }
+
+  /** Samo za osoblje. */
+  setStatus(id: string, status: 'COMPLETED' | 'CANCELLED'): Observable<Reservation> {
+    return this.http.patch<Reservation>(`${this.url}/${id}/status`, { status });
   }
 }

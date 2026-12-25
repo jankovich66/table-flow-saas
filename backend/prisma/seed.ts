@@ -15,12 +15,29 @@ const TIME_ZONE = 'Europe/Belgrade';
 const BCRYPT_ROUNDS = 10;
 
 /** Samo za lokalni razvoj; seed odbija da radi u produkciji. */
-const TEST_ADMIN = {
-  email: 'admin@tableflow.rs',
-  password: 'Admin123!',
-  name: 'Test Admin',
-  restaurantSlug: 'kafana-stara-srbija',
-};
+const TEST_USERS = [
+  {
+    email: 'admin@tableflow.rs',
+    password: 'Admin123!',
+    name: 'Test Admin',
+    role: UserRole.ADMIN,
+    restaurantSlug: 'kafana-stara-srbija',
+  },
+  {
+    email: 'osoblje.kafana@tableflow.rs',
+    password: 'Osoblje123!',
+    name: 'Osoblje Kafana',
+    role: UserRole.STAFF,
+    restaurantSlug: 'kafana-stara-srbija',
+  },
+  {
+    email: 'osoblje.terasa@tableflow.rs',
+    password: 'Osoblje123!',
+    name: 'Osoblje Terasa',
+    role: UserRole.STAFF,
+    restaurantSlug: 'bistro-terasa',
+  },
+];
 
 interface TableSeed {
   tableNumber: number;
@@ -345,7 +362,12 @@ async function seed(prisma: PrismaClient): Promise<void> {
   restaurants.forEach(assertValidLayout);
 
   const now = new Date();
-  const passwordHash = await hash(TEST_ADMIN.password, BCRYPT_ROUNDS);
+  const users = await Promise.all(
+    TEST_USERS.map(async ({ password, ...user }) => ({
+      ...user,
+      passwordHash: await hash(password, BCRYPT_ROUNDS),
+    })),
+  );
 
   await prisma.$transaction(
     async (tx) => {
@@ -433,20 +455,17 @@ async function seed(prisma: PrismaClient): Promise<void> {
         }
       }
 
-      const { id: restaurantId } = await tx.restaurant.findUniqueOrThrow({
-        where: { slug: TEST_ADMIN.restaurantSlug },
-      });
-      const admin = {
-        name: TEST_ADMIN.name,
-        role: UserRole.ADMIN,
-        passwordHash,
-        restaurantId,
-      };
-      await tx.user.upsert({
-        where: { email: TEST_ADMIN.email },
-        create: { email: TEST_ADMIN.email, ...admin },
-        update: admin,
-      });
+      for (const { restaurantSlug, email, ...details } of users) {
+        const { id: restaurantId } = await tx.restaurant.findUniqueOrThrow({
+          where: { slug: restaurantSlug },
+        });
+        const user = { ...details, restaurantId };
+        await tx.user.upsert({
+          where: { email },
+          create: { email, ...user },
+          update: user,
+        });
+      }
     },
     { timeout: 30_000 },
   );
@@ -463,7 +482,7 @@ async function seed(prisma: PrismaClient): Promise<void> {
 async function main(): Promise<void> {
   if (process.env.NODE_ENV === 'production') {
     throw new Error(
-      'Seed sadrži test nalog i ne sme da se pokrene u produkciji',
+      'Seed sadrži test naloge i ne sme da se pokrene u produkciji',
     );
   }
   const connectionString = process.env.DATABASE_URL;

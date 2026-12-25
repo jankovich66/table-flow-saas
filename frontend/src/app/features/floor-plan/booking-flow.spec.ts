@@ -171,7 +171,7 @@ describe('Plan sale i rezervacija', () => {
 
     expect(booking.state().step).toBe('confirmed');
     booking.close();
-    http.expectNone((r) => r.method === 'PATCH');
+    http.expectNone((r) => r.url.endsWith('/release'));
   });
 
   it('409 pri zaključavanju javlja da je sto zauzet i osvežava mapu', () => {
@@ -187,15 +187,15 @@ describe('Plan sale i rezervacija', () => {
   it('zatvaranje panela otkazuje hold', () => {
     lockTable();
     booking.close();
-    const request = http.expectOne((r) => r.method === 'PATCH' && r.url.endsWith('/res1/status'));
-    expect(request.request.body).toEqual({ status: 'CANCELLED' });
+    const request = http.expectOne((r) => r.url.endsWith('/res1/release'));
+    expect(request.request.method).toBe('POST');
   });
 
   it('zatvaranje tokom zaključavanja oslobađa sto čim odgovor stigne', () => {
     booking.lock(floor.tables()[0]);
     booking.close();
     http.expectOne((r) => r.url.endsWith('/hold')).flush(held);
-    http.expectOne((r) => r.method === 'PATCH');
+    http.expectOne((r) => r.url.endsWith('/release'));
     expect(booking.state().step).toBe('idle');
   });
 

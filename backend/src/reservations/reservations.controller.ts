@@ -1,28 +1,40 @@
 import {
   Body,
   Controller,
+  Get,
   HttpCode,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
+  UseGuards,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
+  ApiBearerAuth,
   ApiConflictResponse,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiGoneResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { StaffUserDto } from '../auth/dto/auth.dto';
+import { CurrentStaff, StaffGuard } from '../auth/staff.guard';
 import {
   ConfirmReservationDto,
   HoldReservationDto,
   WalkInReservationDto,
 } from './dto/create-reservation.dto';
 import { ReservationDto } from './dto/reservation.dto';
+import {
+  ListReservationsQueryDto,
+  StaffReservationDto,
+} from './dto/staff-reservation.dto';
 import { UpdateReservationStatusDto } from './dto/update-reservation-status.dto';
 import { ReservationsService } from './reservations.service';
 
@@ -41,14 +53,34 @@ export class ReservationsController {
     return this.reservations.hold(dto);
   }
 
+  @Get()
+  @UseGuards(StaffGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Rezervacije restorana za jedan dan (osoblje)' })
+  @ApiOkResponse({ type: [StaffReservationDto] })
+  @ApiUnauthorizedResponse({ description: 'Potrebna je prijava' })
+  list(
+    @Query() query: ListReservationsQueryDto,
+    @CurrentStaff() staff: StaffUserDto,
+  ): Promise<StaffReservationDto[]> {
+    return this.reservations.listForDay(staff.restaurant.id, query.date);
+  }
+
   @Post('walk-in')
+  @UseGuards(StaffGuard)
+  @ApiBearerAuth()
+  @ApiUnauthorizedResponse({ description: 'Potrebna je prijava' })
+  @ApiForbiddenResponse({ description: 'Sto pripada drugom restoranu' })
   @ApiOperation({ summary: 'Upisuje gosta bez rezervacije od ovog trenutka' })
   @ApiCreatedResponse({ type: ReservationDto })
   @ApiBadRequestResponse({ description: 'Neispravni podaci ili kapacitet' })
   @ApiNotFoundResponse({ description: 'Sto ne postoji u restoranu' })
   @ApiConflictResponse({ description: 'Sto je zauzet u tom terminu' })
-  walkIn(@Body() dto: WalkInReservationDto): Promise<ReservationDto> {
-    return this.reservations.walkIn(dto);
+  walkIn(
+    @Body() dto: WalkInReservationDto,
+    @CurrentStaff() staff: StaffUserDto,
+  ): Promise<ReservationDto> {
+    return this.reservations.walkIn(dto, staff.restaurant.id);
   }
 
   @Post(':id/confirm')
@@ -66,7 +98,21 @@ export class ReservationsController {
     return this.reservations.confirm(id, dto);
   }
 
+  @Post(':id/release')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Gost odustaje od zaključanog stola (samo HELD)' })
+  @ApiOkResponse({ type: ReservationDto })
+  @ApiNotFoundResponse({ description: 'Rezervacija ne postoji' })
+  @ApiConflictResponse({ description: 'Rezervacija nije u statusu HELD' })
+  release(@Param('id', ParseUUIDPipe) id: string): Promise<ReservationDto> {
+    return this.reservations.release(id);
+  }
+
   @Patch(':id/status')
+  @UseGuards(StaffGuard)
+  @ApiBearerAuth()
+  @ApiUnauthorizedResponse({ description: 'Potrebna je prijava' })
+  @ApiForbiddenResponse({ description: 'Rezervacija je iz drugog restorana' })
   @ApiOperation({ summary: 'Završava ili otkazuje rezervaciju' })
   @ApiOkResponse({ type: ReservationDto })
   @ApiNotFoundResponse({ description: 'Rezervacija ne postoji' })
@@ -74,7 +120,8 @@ export class ReservationsController {
   updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateReservationStatusDto,
+    @CurrentStaff() staff: StaffUserDto,
   ): Promise<ReservationDto> {
-    return this.reservations.updateStatus(id, dto.status);
+    return this.reservations.updateStatus(id, dto.status, staff.restaurant.id);
   }
 }

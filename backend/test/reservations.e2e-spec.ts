@@ -1,4 +1,5 @@
 import { INestApplication } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
@@ -6,7 +7,11 @@ import { io, Socket } from 'socket.io-client';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
-import { ReservationStatus, TableShape } from '../src/generated/prisma/enums';
+import {
+  ReservationStatus,
+  TableShape,
+  UserRole,
+} from '../src/generated/prisma/enums';
 import { PrismaService } from '../src/prisma/prisma.service';
 import type { RoomAck } from '../src/realtime/realtime.gateway';
 import type { TableStatusChangedEvent } from '../src/realtime/table-status-changed.event';
@@ -37,6 +42,7 @@ describe('Rezervacije (e2e)', () => {
   let restaurantId: string;
   let tableId: string;
   let startTime: string;
+  let auth: { Authorization: string };
   const sockets: Socket[] = [];
 
   beforeAll(async () => {
@@ -85,6 +91,19 @@ describe('Rezervacije (e2e)', () => {
       },
     });
     tableId = table.id;
+    const staff = await prisma.user.create({
+      data: {
+        email: 'staff@test.rs',
+        name: 'Osoblje',
+        passwordHash: 'ne-koristi-se',
+        role: UserRole.STAFF,
+        restaurantId,
+      },
+    });
+    const token = app
+      .get(JwtService, { strict: false })
+      .sign({ sub: staff.id });
+    auth = { Authorization: `Bearer ${token}` };
     startTime = new Date(Date.now() + 24 * HOUR).toISOString();
   });
 
@@ -175,6 +194,7 @@ describe('Rezervacije (e2e)', () => {
 
       await http()
         .patch(`/reservations/${held.id}/status`)
+        .set(auth)
         .send({ status: 'COMPLETED' })
         .expect(200);
       expect((await tableState()).status).toBe('FREE');
@@ -198,6 +218,7 @@ describe('Rezervacije (e2e)', () => {
     it('walk-in odmah zauzima sto', async () => {
       await http()
         .post('/reservations/walk-in')
+        .set(auth)
         .send({ restaurantId, tableId, guestCount: 2 })
         .expect(201);
       expect((await tableState(new Date().toISOString())).status).toBe(
@@ -205,6 +226,7 @@ describe('Rezervacije (e2e)', () => {
       );
       await http()
         .post('/reservations/walk-in')
+        .set(auth)
         .send({ restaurantId, tableId, guestCount: 2 })
         .expect(409);
     });
@@ -238,9 +260,14 @@ describe('Rezervacije (e2e)', () => {
         startTime: new Date(Date.now() + HOUR).toISOString(),
       }).expect(201);
       const walkIn = { restaurantId, tableId, guestCount: 2 };
-      await http().post('/reservations/walk-in').send(walkIn).expect(409);
       await http()
         .post('/reservations/walk-in')
+        .set(auth)
+        .send(walkIn)
+        .expect(409);
+      await http()
+        .post('/reservations/walk-in')
+        .set(auth)
         .send({ ...walkIn, durationMinutes: 45 })
         .expect(201);
     });
@@ -292,6 +319,22 @@ describe('Rezervacije (e2e)', () => {
     });
   });
 
+  describe('release', () => {
+    it('gost oslobađa svoj hold bez prijave', async () => {
+      const held = await createHold();
+      await http().post(`/reservations/${held.id}/release`).expect(200);
+      expect((await tableState()).status).toBe('FREE');
+      await http().post(`/reservations/${held.id}/release`).expect(409);
+    });
+
+    it('ne može da otkaže potvrđenu rezervaciju', async () => {
+      const held = await createHold();
+      await confirm(held.id).expect(200);
+      await http().post(`/reservations/${held.id}/release`).expect(409);
+      expect((await tableState()).status).toBe('RESERVED');
+    });
+  });
+
   describe('provera ulaza', () => {
     it('odbija neispravne zahteve', async () => {
       await hold({ guestCount: 5 }).expect(400);
@@ -311,7 +354,10 @@ describe('Rezervacije (e2e)', () => {
     it('odbija nedozvoljene promene statusa', async () => {
       const held = await createHold();
       const patch = (status: string) =>
-        http().patch(`/reservations/${held.id}/status`).send({ status });
+        http()
+          .patch(`/reservations/${held.id}/status`)
+          .set(auth)
+          .send({ status });
       await patch('CONFIRMED').expect(400);
       await patch('COMPLETED').expect(409);
       await patch('CANCELLED').expect(200);
@@ -351,6 +397,7 @@ describe('Rezervacije (e2e)', () => {
       await confirm(held.id).expect(200);
       await http()
         .patch(`/reservations/${held.id}/status`)
+        .set(auth)
         .send({ status: 'CANCELLED' })
         .expect(200);
 

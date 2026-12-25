@@ -71,8 +71,8 @@ const DETAIL: Record<TableStatus, string> = {
     }
     :host(.selectable:hover) .surface,
     :host(.selectable:focus-visible) .surface {
-      fill: var(--color-emerald-800);
       stroke-width: 4;
+      filter: brightness(1.5);
     }
     :host(:focus-visible) .surface {
       stroke: white;
@@ -96,9 +96,11 @@ export class TableShapeComponent {
 
   readonly table = input.required<TableAvailability>();
   readonly partySize = input.required<number>();
-  /** Sto koji je zaključao baš ovaj korisnik. */
+  /** Sto koji je gost upravo zaključao, odnosno koji je osoblje izabralo. */
   readonly mine = input(false);
   readonly interactive = input(true);
+  /** Osoblje može da izabere i zauzet sto. */
+  readonly staffMode = input(false);
   readonly picked = output<TableAvailability>();
 
   protected readonly chairWidth = CHAIR_WIDTH;
@@ -116,7 +118,9 @@ export class TableShapeComponent {
     () => !this.mine() && this.table().capacity < this.partySize(),
   );
   protected readonly selectable = computed(
-    () => this.interactive() && !this.tooSmall() && this.table().status === 'FREE',
+    () =>
+      this.interactive() &&
+      (this.staffMode() || (!this.tooSmall() && this.table().status === 'FREE')),
   );
 
   protected readonly surfaceClass = computed(() => SURFACE[this.table().status]);
@@ -138,7 +142,7 @@ export class TableShapeComponent {
     const until = occupiedUntil ? ` do ${formatTime(occupiedUntil)}` : '';
     const text = {
       FREE: this.tooSmall() ? 'premali za izabrani broj osoba' : 'slobodan',
-      HELD: this.mine() ? 'zaključan za tebe' : 'privremeno zaključan',
+      HELD: this.mine() && !this.staffMode() ? 'zaključan za tebe' : 'privremeno zaključan',
       RESERVED: `rezervisan${until}`,
       OCCUPIED: `zauzet${until}`,
     }[status];

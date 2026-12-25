@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   GoneException,
   Injectable,
   NotFoundException,
@@ -14,6 +15,7 @@ import {
   HoldReservationDto,
   WalkInReservationDto,
 } from './dto/create-reservation.dto';
+import { StaffReservationDto } from './dto/staff-reservation.dto';
 import { TargetStatus } from './dto/update-reservation-status.dto';
 import { isOverlapError } from './overlap-error';
 import { ReservationExpiryService } from './reservation-expiry.service';
@@ -38,6 +40,9 @@ interface NewReservation {
   guestName?: string;
   guestPhone?: string;
 }
+
+/** Svi restorani su za sada u istoj vremenskoj zoni. */
+const RESTAURANT_TIME_ZONE = 'Europe/Belgrade';
 
 interface LockedTable {
   capacity: number;
@@ -65,7 +70,11 @@ export class ReservationsService {
     return reservation;
   }
 
-  async walkIn(dto: WalkInReservationDto): Promise<Reservation> {
+  async walkIn(
+    dto: WalkInReservationDto,
+    staffRestaurantId: string,
+  ): Promise<Reservation> {
+    assertOwnRestaurant(dto.restaurantId, staffRestaurantId);
     const reservation = await this.reserve({
       ...dto,
       status: ReservationStatus.WALK_IN,
@@ -115,8 +124,56 @@ export class ReservationsService {
     );
   }
 
-  async updateStatus(id: string, status: TargetStatus): Promise<Reservation> {
+  /** Rezervacije koje zahvataju dati dan, i one započete pre ponoći. */
+  async listForDay(
+    restaurantId: string,
+    date: string,
+  ): Promise<StaffReservationDto[]> {
+    await this.expiry.expire({ restaurantId });
+    const [day] = await this.prisma.$queryRaw<TimeSlot[]>`
+      SELECT
+        ${date}::date::timestamp AT TIME ZONE ${RESTAURANT_TIME_ZONE}
+          AS "startTime",
+        (${date}::date + 1)::timestamp AT TIME ZONE ${RESTAURANT_TIME_ZONE}
+          AS "endTime"`;
+    const reservations = await this.prisma.reservation.findMany({
+      where: {
+        restaurantId,
+        startTime: { lt: day.endTime },
+        endTime: { gt: day.startTime },
+      },
+      include: { table: { select: { tableNumber: true } } },
+      orderBy: [{ startTime: 'asc' }, { table: { tableNumber: 'asc' } }],
+    });
+    return reservations.map(({ table, ...reservation }) => ({
+      ...reservation,
+      tableNumber: table.tableNumber,
+    }));
+  }
+
+  /** Javno za goste, zato nikad ne dira potvrđene rezervacije. */
+  async release(id: string): Promise<Reservation> {
+    const [released] = await this.prisma.reservation.updateManyAndReturn({
+      where: { id, status: ReservationStatus.HELD },
+      data: { status: ReservationStatus.CANCELLED, expiresAt: null },
+    });
+    if (!released) {
+      const { status } = await this.findOrThrow(id);
+      throw new ConflictException(
+        `Rezervacija u statusu ${status} nije zaključavanje`,
+      );
+    }
+    await this.notifier.notify(released, 'CANCELLED');
+    return released;
+  }
+
+  async updateStatus(
+    id: string,
+    status: TargetStatus,
+    staffRestaurantId: string,
+  ): Promise<Reservation> {
     const current = await this.findOrThrow(id);
+    assertOwnRestaurant(current.restaurantId, staffRestaurantId);
     if (!canTransition(current.status, status)) {
       throw new ConflictException(
         `Promena statusa iz ${current.status} u ${status} nije dozvoljena`,
@@ -210,6 +267,15 @@ export class ReservationsService {
       throw new NotFoundException('Rezervacija ne postoji');
     }
     return reservation;
+  }
+}
+
+function assertOwnRestaurant(
+  restaurantId: string,
+  staffRestaurantId: string,
+): void {
+  if (restaurantId !== staffRestaurantId) {
+    throw new ForbiddenException('Nemaš pristup ovom restoranu');
   }
 }
 

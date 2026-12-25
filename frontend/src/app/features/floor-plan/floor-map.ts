@@ -12,7 +12,7 @@ import { TableShapeComponent } from './table-shape';
         viewBox="0 0 800 500"
         role="group"
         [attr.aria-label]="'Plan sale: ' + zoneName()"
-        class="block h-auto w-full min-w-[640px] lg:max-h-[max(26rem,calc(100dvh-19rem))] transition-opacity duration-200 select-none"
+        class="block h-auto w-full min-w-[580px] lg:max-h-[max(26rem,calc(100dvh-22rem))] transition-opacity duration-200 select-none"
         [class.opacity-40]="!ready()"
       >
         <defs>
@@ -28,6 +28,7 @@ import { TableShapeComponent } from './table-shape';
             [partySize]="partySize()"
             [mine]="table.id === mineId()"
             [interactive]="ready() && interactive()"
+            [staffMode]="staffMode()"
             (picked)="picked.emit($event)"
           ></g>
         }
@@ -43,5 +44,6 @@ export class FloorMap {
   readonly mineId = input.required<string | null>();
   readonly ready = input.required<boolean>();
   readonly interactive = input.required<boolean>();
+  readonly staffMode = input(false);
   readonly picked = output<TableAvailability>();
 }

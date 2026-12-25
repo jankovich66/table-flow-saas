@@ -58,10 +58,7 @@
               [activeId]="floor.activeZoneId()"
               (selected)="floor.selectZone($event)"
             />
-            <p class="flex items-center gap-2 text-sm text-slate-300" role="status">
-              <span class="size-2 rounded-full" [class]="connection().color"></span>
-              {{ connection().label }}
-            </p>
+            <app-connection-badge [status]="floor.connection()" />
           </div>
           <app-floor-map
             [tables]="floor.tables()"

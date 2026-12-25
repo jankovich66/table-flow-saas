@@ -85,3 +85,34 @@ export interface TableStatusChangedEvent {
 }
 
 export type RoomAck = { ok: true; restaurantId: string } | { ok: false; error: string };
+
+export interface StaffRestaurant {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+export interface StaffUser {
+  id: string;
+  email: string;
+  name: string;
+  role: 'ADMIN' | 'STAFF';
+  restaurant: StaffRestaurant;
+}
+
+export interface LoginResponse {
+  accessToken: string;
+  expiresAt: string;
+  user: StaffUser;
+}
+
+export interface StaffReservation extends Reservation {
+  tableNumber: number;
+}
+
+export interface WalkInRequest {
+  restaurantId: string;
+  tableId: string;
+  guestCount: number;
+  durationMinutes: number;
+}

@@ -150,7 +150,7 @@ export class BookingStore implements OnDestroy {
 
   private release(id: string): void {
     // Ako otkazivanje ne uspe, server sam oslobađa sto kada hold istekne.
-    this.api.cancel(id).subscribe({
+    this.api.release(id).subscribe({
       next: () => this.floor.refresh(),
       error: () => this.floor.refresh(),
     });

@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { guestGuard, staffGuard } from './core/auth/staff.guard';
 
 export const routes: Routes = [
   {
@@ -12,6 +13,19 @@ export const routes: Routes = [
     title: 'Plan sale | Table Flow',
     loadComponent: () =>
       import('./features/floor-plan/floor-plan.page').then((m) => m.FloorPlanPage),
+  },
+  {
+    path: 'login',
+    title: 'Prijava za osoblje | Table Flow',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/login/login.page').then((m) => m.LoginPage),
+  },
+  {
+    path: 'staff/dashboard',
+    title: 'Konobar panel | Table Flow',
+    canActivate: [staffGuard],
+    loadComponent: () =>
+      import('./features/staff-dashboard/staff-dashboard.page').then((m) => m.StaffDashboardPage),
   },
   { path: '**', redirectTo: '' },
 ];

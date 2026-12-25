@@ -13,6 +13,7 @@ async function bootstrap(): Promise<void> {
     .setTitle('Table Flow API')
     .setDescription('Rezervacije i prikaz stolova uživo')
     .setVersion('1.0')
+    .addBearerAuth()
     .build();
   SwaggerModule.setup('api/docs', app, () =>
     SwaggerModule.createDocument(app, swaggerConfig),
