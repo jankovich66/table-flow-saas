@@ -8,10 +8,12 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { configureApp } from '../src/app.setup';
 import type {
+  LayoutFixtureInputDto,
   LayoutTableInputDto,
   LayoutZoneDto,
 } from '../src/floor-layout/dto/floor-layout.dto';
 import {
+  FixtureType,
   ReservationStatus,
   TableShape,
   UserRole,
@@ -116,16 +118,25 @@ describe('Raspored sale (e2e)', () => {
 
   const put = (
     tables: LayoutTableInputDto[],
-    { target = zone, deletedIds = [] as string[], auth = admin } = {},
+    {
+      target = zone,
+      deletedIds = [] as string[],
+      fixtures = [] as LayoutFixtureInputDto[],
+      auth = admin,
+    } = {},
   ) =>
     http()
       .put(`/restaurants/my/zones/${target.id}/layout`)
       .set(auth)
-      .send({ version: target.layoutVersion, tables, deletedIds });
+      .send({ version: target.layoutVersion, tables, deletedIds, fixtures });
 
   async function save(
     tables: LayoutTableInputDto[],
-    options: { target?: LayoutZoneDto; deletedIds?: string[] } = {},
+    options: {
+      target?: LayoutZoneDto;
+      deletedIds?: string[];
+      fixtures?: LayoutFixtureInputDto[];
+    } = {},
   ): Promise<LayoutZoneDto> {
     const response = await put(tables, options).expect(200);
     return response.body as LayoutZoneDto;
@@ -280,6 +291,115 @@ describe('Raspored sale (e2e)', () => {
     const garden = await createZone('Bašta');
     await put([table(1, 50)], { target: garden }).expect(409);
     await put([table(3, 50)], { target: garden }).expect(200);
+  });
+
+  it('čuva, menja i briše elemente zajedno sa stolovima', async () => {
+    const bar: LayoutFixtureInputDto = {
+      type: FixtureType.BAR,
+      label: ' Šank ',
+      x: 400,
+      y: 300,
+      width: 200,
+      height: 40,
+      rotation: 0,
+    };
+    // Uspravan zid uz levu ivicu: ugao pre rotacije je van platna.
+    const wall = {
+      ...bar,
+      type: FixtureType.WALL,
+      label: '',
+      x: -90,
+      y: 295,
+      height: 10,
+      rotation: 90,
+    };
+    zone = await save(zone.tables, { fixtures: [bar, wall] });
+    const saved = zone.fixtures.find((f) => f.type === 'BAR');
+    expect(saved).toMatchObject({ label: 'Šank', x: 400 });
+    expect(zone.fixtures).toHaveLength(2);
+    expect((await publicPlan()).fixtures).toHaveLength(2);
+
+    zone = await save(zone.tables, {
+      fixtures: [{ ...bar, id: saved?.id, x: 500 }],
+    });
+    expect(zone.fixtures).toEqual([{ ...saved, x: 500 }]);
+  });
+
+  it('svaki tip elementa ostaje sačuvan u svakoj rotaciji', async () => {
+    const types = Object.values(FixtureType);
+    for (const rotation of [0, 45, 90]) {
+      // Decimale nastaju kada se ručicom razvuče rotiran element.
+      const sent = types.map((type, i) => ({
+        type,
+        label: type,
+        x: 200.858 + i * 130,
+        y: 300.5,
+        width: 100,
+        height: 20,
+        rotation,
+      }));
+      const saved = await save(zone.tables, { fixtures: sent });
+      const stored = await prisma.floorFixture.findMany({
+        where: { zoneId: zone.id },
+      });
+      expect(stored).toHaveLength(types.length);
+
+      // Isto što editor dobija posle osvežavanja stranice.
+      const response = await http()
+        .get('/restaurants/my/layout')
+        .set(admin)
+        .expect(200);
+      const reloaded = (response.body as LayoutZoneDto[]).find(
+        ({ id }) => id === zone.id,
+      );
+      expect(reloaded).toEqual(saved);
+      for (const fixture of sent) {
+        expect(reloaded?.fixtures).toContainEqual(
+          expect.objectContaining(fixture),
+        );
+      }
+      zone = saved;
+    }
+  });
+
+  it('nepoznato polje je greška, a ne prećutno odbačen podatak', async () => {
+    const response = await http()
+      .put(`/restaurants/my/zones/${zone.id}/layout`)
+      .set(admin)
+      .send({
+        version: zone.layoutVersion,
+        tables: zone.tables,
+        deletedIds: [],
+        fixtures: [],
+        elementi: [],
+      })
+      .expect(400);
+    expect(JSON.stringify(response.body)).toContain('elementi');
+  });
+
+  it('odbija sto na elementu, element van platna i tuđ element', async () => {
+    const fixture = (x: number, id?: string): LayoutFixtureInputDto => ({
+      id,
+      type: FixtureType.WALL,
+      label: '',
+      x,
+      y: 50,
+      width: 20,
+      height: 90,
+      rotation: 0,
+    });
+    // Sto 1 zauzima x od 50 do 140; stolice smeju da priđu zidu.
+    const onTable = await put(zone.tables, { fixtures: [fixture(130)] });
+    expect(onTable.status).toBe(400);
+    expect(onTable.body).toMatchObject({ tableNumbers: [1] });
+    await put(zone.tables, { fixtures: [fixture(790)] }).expect(400);
+
+    const garden = await createZone('Bašta');
+    const other = await save([], { target: garden, fixtures: [fixture(140)] });
+    await put(zone.tables, {
+      fixtures: [fixture(140, other.fixtures[0].id)],
+    }).expect(409);
+    await put(zone.tables, { fixtures: [fixture(140)] }).expect(200);
   });
 
   it('zastarela verzija ne gazi tuđe izmene', async () => {

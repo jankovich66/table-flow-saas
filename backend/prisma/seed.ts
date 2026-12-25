@@ -1,16 +1,16 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { hash } from 'bcrypt';
+import { assertValidLayout } from '../src/floor-layout/layout-validation';
 import {
+  FixtureType,
   PrismaClient,
   ReservationStatus,
   TableShape,
   UserRole,
 } from '../src/generated/prisma/client';
+import { BLOCKING_STATUSES } from '../src/reservations/reservation-rules';
 
-const CANVAS = { width: 800, height: 500 };
-/** Prostor za stolice oko svakog stola. */
-const CHAIR_MARGIN = 25;
 const TIME_ZONE = 'Europe/Belgrade';
 const BCRYPT_ROUNDS = 10;
 
@@ -50,8 +50,21 @@ interface TableSeed {
   rotation: number;
 }
 
+interface FixtureSeed {
+  /** Fiksan ID, kao i kod rezervacija. */
+  id: string;
+  type: FixtureType;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+}
+
 interface ZoneSeed {
   name: string;
+  fixtures: FixtureSeed[];
   tables: TableSeed[];
 }
 
@@ -76,6 +89,7 @@ interface RestaurantSeed {
   city: string;
   openingTime: string;
   closingTime: string;
+  imageUrl: string;
   zones: ZoneSeed[];
   reservations: ReservationSeed[];
 }
@@ -120,6 +134,21 @@ function rect(
   };
 }
 
+function fixture(
+  idSuffix: number,
+  type: FixtureType,
+  label: string,
+  [x, y, width, height]: [number, number, number, number],
+): FixtureSeed {
+  const id = `00000000-0000-4000-8000-${String(idSuffix).padStart(12, '0')}`;
+  return { id, type, label, x, y, width, height, rotation: 0 };
+}
+
+/** Unsplash dozvoljava besplatno korišćenje i direktan link. */
+function unsplash(photo: string): string {
+  return `https://images.unsplash.com/photo-${photo}?auto=format&fit=crop&w=1600&q=70`;
+}
+
 const restaurants: RestaurantSeed[] = [
   {
     slug: 'kafana-stara-srbija',
@@ -130,9 +159,16 @@ const restaurants: RestaurantSeed[] = [
     city: 'Niš',
     openingTime: '09:00',
     closingTime: '00:00',
+    imageUrl: unsplash('1552566626-52f8b828add9'),
     zones: [
       {
         name: 'Glavna sala',
+        fixtures: [
+          fixture(301, FixtureType.BAR, 'Šank', [740, 200, 40, 230]),
+          fixture(302, FixtureType.ENTRANCE, 'Ulaz', [340, 480, 100, 20]),
+          fixture(303, FixtureType.WALL, '', [20, 220, 170, 10]),
+          fixture(304, FixtureType.RESTROOM, 'Toalet', [20, 440, 100, 40]),
+        ],
         tables: [
           round(1, 2, 60, 60, 70),
           round(2, 4, 225, 50, 90),
@@ -144,6 +180,10 @@ const restaurants: RestaurantSeed[] = [
       },
       {
         name: 'Bašta',
+        fixtures: [
+          fixture(311, FixtureType.BAR, 'Letnji šank', [300, 200, 200, 40]),
+          fixture(312, FixtureType.ENTRANCE, 'Ulaz', [350, 480, 100, 20]),
+        ],
         tables: [
           round(7, 4, 70, 60, 90),
           rect(8, 4, 330, 60, 110, 80),
@@ -216,9 +256,16 @@ const restaurants: RestaurantSeed[] = [
     city: 'Beograd',
     openingTime: '08:00',
     closingTime: '23:00',
+    imageUrl: unsplash('1559339352-11d035aa65de'),
     zones: [
       {
         name: 'Glavna sala',
+        fixtures: [
+          fixture(321, FixtureType.BAR, 'Šank', [600, 290, 170, 40]),
+          fixture(322, FixtureType.ENTRANCE, 'Ulaz', [360, 480, 100, 20]),
+          fixture(323, FixtureType.WALL, '', [20, 210, 220, 10]),
+          fixture(324, FixtureType.RESTROOM, 'Toalet', [680, 440, 100, 40]),
+        ],
         tables: [
           rect(1, 2, 60, 55, 80, 70),
           rect(2, 2, 220, 55, 80, 70),
@@ -230,6 +277,10 @@ const restaurants: RestaurantSeed[] = [
       },
       {
         name: 'Bašta',
+        fixtures: [
+          fixture(331, FixtureType.BAR, 'Bar na terasi', [740, 220, 40, 220]),
+          fixture(332, FixtureType.ENTRANCE, 'Ulaz', [330, 480, 100, 20]),
+        ],
         tables: [
           round(7, 2, 70, 70, 70),
           round(8, 2, 240, 70, 70),
@@ -285,54 +336,13 @@ const restaurants: RestaurantSeed[] = [
   },
 ];
 
-/** Pravougaonik koji obuhvata rotirani sto zajedno sa stolicama. */
-function footprint(table: TableSeed) {
-  const angle = (table.rotation * Math.PI) / 180;
-  const cos = Math.abs(Math.cos(angle));
-  const sin = Math.abs(Math.sin(angle));
-  const halfWidth = (table.width * cos + table.height * sin) / 2 + CHAIR_MARGIN;
-  const halfHeight =
-    (table.width * sin + table.height * cos) / 2 + CHAIR_MARGIN;
-  const centerX = table.x + table.width / 2;
-  const centerY = table.y + table.height / 2;
-  return {
-    left: centerX - halfWidth,
-    right: centerX + halfWidth,
-    top: centerY - halfHeight,
-    bottom: centerY + halfHeight,
-  };
-}
-
-function assertValidLayout(restaurant: RestaurantSeed): void {
+function assertSeedLayout(restaurant: RestaurantSeed): void {
   for (const zone of restaurant.zones) {
-    const boxes = zone.tables.map((table) => ({
-      tableNumber: table.tableNumber,
-      ...footprint(table),
-    }));
-    const label = `${restaurant.name} / ${zone.name}`;
-
-    boxes.forEach((a, index) => {
-      if (
-        a.left < 0 ||
-        a.top < 0 ||
-        a.right > CANVAS.width ||
-        a.bottom > CANVAS.height
-      ) {
-        throw new Error(`${label}: sto ${a.tableNumber} izlazi van platna`);
-      }
-      for (const b of boxes.slice(index + 1)) {
-        if (
-          a.left < b.right &&
-          b.left < a.right &&
-          a.top < b.bottom &&
-          b.top < a.bottom
-        ) {
-          throw new Error(
-            `${label}: stolovi ${a.tableNumber} i ${b.tableNumber} se preklapaju`,
-          );
-        }
-      }
-    });
+    try {
+      assertValidLayout(zone);
+    } catch (error) {
+      throw new Error(`${restaurant.name} / ${zone.name}`, { cause: error });
+    }
   }
 }
 
@@ -352,14 +362,8 @@ function todayAt(time: string, now: Date): Date {
   return new Date(`${localDate}T${time}:00${offset}`);
 }
 
-const BLOCKING_STATUSES: ReservationStatus[] = [
-  ReservationStatus.HELD,
-  ReservationStatus.CONFIRMED,
-  ReservationStatus.WALK_IN,
-];
-
 async function seed(prisma: PrismaClient): Promise<void> {
-  restaurants.forEach(assertValidLayout);
+  restaurants.forEach(assertSeedLayout);
 
   const now = new Date();
   const users = await Promise.all(
@@ -391,6 +395,14 @@ async function seed(prisma: PrismaClient): Promise<void> {
                 data: { layoutVersion: { increment: 1 } },
               })
             : await tx.floorZone.create({ data: zoneKey });
+
+          for (const { id, ...data } of zoneSeed.fixtures) {
+            await tx.floorFixture.upsert({
+              where: { id },
+              create: { id, ...data, zoneId: zone.id },
+              update: { ...data, zoneId: zone.id },
+            });
+          }
 
           for (const tableSeed of zoneSeed.tables) {
             const data = {
@@ -467,7 +479,7 @@ async function seed(prisma: PrismaClient): Promise<void> {
         const { id: restaurantId } = await tx.restaurant.findUniqueOrThrow({
           where: { slug: restaurantSlug },
         });
-        const user = { ...details, restaurantId };
+        const user = { ...details, restaurantId, deactivatedAt: null };
         await tx.user.upsert({
           where: { email },
           create: { email, ...user },

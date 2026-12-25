@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthController } from './auth.controller';
 import { AuthService, SESSION_HOURS } from './auth.service';
+import { RegistrationService } from './registration.service';
 import { AdminGuard, StaffGuard } from './staff.guard';
 
 const MIN_SECRET_LENGTH = 32;
@@ -27,14 +28,14 @@ function jwtSecret(): string {
         verifyOptions: { algorithms: ['HS256'] },
       }),
     }),
-    // Važi samo gde je postavljen ThrottlerGuard, dakle za prijavu.
+    // Važi samo gde je postavljen ThrottlerGuard: prijava i registracija.
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 10 }],
-      errorMessage: 'Previše pokušaja prijave. Sačekaj minut i pokušaj ponovo.',
+      errorMessage: 'Previše pokušaja. Sačekaj malo i pokušaj ponovo.',
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, StaffGuard, AdminGuard],
+  providers: [AuthService, RegistrationService, StaffGuard, AdminGuard],
   exports: [AuthService, StaffGuard, AdminGuard],
 })
 export class AuthModule {}

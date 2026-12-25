@@ -2,6 +2,7 @@ import {
   fitsChairs,
   isInsideCanvas,
   minimumSize,
+  tableHitsFixture,
   TableGeometry,
   tablesOverlap,
 } from './layout-geometry';
@@ -57,6 +58,14 @@ describe('layout-geometry', () => {
     expect(isInsideCanvas(rect(681, 400))).toBe(false);
     expect(isInsideCanvas(rect(20, 100, 200, 60, 90))).toBe(true);
     expect(isInsideCanvas(rect(300, 30, 200, 60, 90))).toBe(false);
+  });
+
+  it('sto ne sme na element, ali stolice smeju do njega', () => {
+    const wall = { x: 200, y: 0, width: 10, height: 500, rotation: 0 };
+    expect(tableHitsFixture(round(110, 100), wall)).toBe(false);
+    expect(tableHitsFixture(round(112, 100), wall)).toBe(true);
+    expect(tableHitsFixture(rect(130, 100, 60, 60), wall)).toBe(false);
+    expect(tableHitsFixture(rect(130, 100, 60, 60, 45), wall)).toBe(true);
   });
 
   it('traži dovoljno velik sto za broj mesta', () => {

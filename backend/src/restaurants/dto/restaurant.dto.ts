@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { LayoutFixtureDto } from '../../floor-layout/dto/floor-layout.dto';
 import { TableShape } from '../../generated/prisma/enums';
 import { TableStatus } from '../../reservations/table-status';
 
@@ -37,6 +38,11 @@ export class FloorZoneDto {
 
   @ApiProperty()
   name!: string;
+}
+
+export class FloorFixtureDto extends LayoutFixtureDto {
+  @ApiProperty({ format: 'uuid' })
+  zoneId!: string;
 }
 
 export class TableAvailabilityDto {
@@ -95,4 +101,7 @@ export class RestaurantAvailabilityDto {
 
   @ApiProperty({ type: [TableAvailabilityDto] })
   tables!: TableAvailabilityDto[];
+
+  @ApiProperty({ type: [FloorFixtureDto] })
+  fixtures!: FloorFixtureDto[];
 }

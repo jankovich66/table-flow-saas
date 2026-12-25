@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 import { toSelection } from '../../core/time/slot';
 import { ConnectionBadge } from '../../shared/connection-badge';
 import { Notice } from '../../shared/notice';
+import { RestaurantImage } from '../../shared/restaurant-image';
 import { BookingDrawer } from './booking-drawer';
 import { BookingStore } from './booking.store';
 import { FloorMap } from './floor-map';
@@ -21,6 +22,7 @@ const DEFAULT_MAX_PARTY = 8;
     Notice,
     BookingDrawer,
     FloorMap,
+    RestaurantImage,
     SlotToolbar,
     StatusLegend,
     ZoneTabs,

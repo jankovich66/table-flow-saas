@@ -6,9 +6,11 @@ import { guestLabel, STATUS_LABEL } from './reservation-view';
 const STATUS_COLOR: Record<ReservationStatus, string> = {
   HELD: 'text-amber-300',
   CONFIRMED: 'text-rose-300',
+  SEATED: 'text-rose-300',
   WALK_IN: 'text-rose-300',
   CANCELLED: 'text-slate-400',
   COMPLETED: 'text-slate-400',
+  NO_SHOW: 'text-slate-400',
 };
 
 @Component({

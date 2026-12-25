@@ -56,7 +56,7 @@ import { filterRestaurants } from './restaurant-filter';
         } @else if (restaurants() === null) {
           <div class="grid gap-5 md:grid-cols-2" role="status" aria-label="Učitavanje restorana">
             @for (i of [1, 2]; track i) {
-              <div class="h-56 animate-pulse rounded-2xl bg-slate-900"></div>
+              <div class="h-96 animate-pulse rounded-2xl bg-slate-900"></div>
             }
           </div>
         } @else {

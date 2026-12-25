@@ -22,6 +22,8 @@ const WITH_RESTAURANT = {
   restaurant: { select: { id: true, name: true, slug: true } },
 } as const;
 
+type Account = User & { restaurant: StaffRestaurantDto | null };
+
 interface TokenPayload {
   sub: string;
 }
@@ -48,6 +50,25 @@ export class AuthService {
     if (!account || !matches) {
       throw new UnauthorizedException('Pogrešan email ili lozinka');
     }
+    if (account.deactivatedAt) {
+      throw new ForbiddenException(
+        'Nalog je deaktiviran. Obrati se administratoru restorana.',
+      );
+    }
+    return this.createSession(account);
+  }
+
+  /** Prijavljuje nalog koji je upravo napravljen. */
+  async openSession(userId: string): Promise<LoginResponseDto> {
+    return this.createSession(
+      await this.prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        include: WITH_RESTAURANT,
+      }),
+    );
+  }
+
+  private async createSession(account: Account): Promise<LoginResponseDto> {
     const user = toStaffUser(account);
     if (!user) {
       throw new ForbiddenException('Ovaj nalog nije povezan sa restoranom');
@@ -81,12 +102,10 @@ export class AuthService {
   }
 }
 
-function toStaffUser(
-  account: User & { restaurant: StaffRestaurantDto | null },
-): StaffUserDto | null {
-  const { id, email, name, role, restaurant } = account;
+function toStaffUser(account: Account): StaffUserDto | null {
+  const { id, email, name, role, restaurant, deactivatedAt } = account;
   const staffRole: StaffRole | undefined = STAFF_ROLES.find((r) => r === role);
-  return staffRole && restaurant
+  return staffRole && restaurant && !deactivatedAt
     ? { id, email, name, role: staffRole, restaurant }
     : null;
 }

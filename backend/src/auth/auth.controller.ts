@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
+  ApiConflictResponse,
+  ApiCreatedResponse,
   ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
@@ -15,15 +17,33 @@ import {
   ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { ThrottlerGuard } from '@nestjs/throttler';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import { LoginDto, LoginResponseDto, StaffUserDto } from './dto/auth.dto';
+import { RegisterRestaurantDto } from './dto/register-restaurant.dto';
+import { RegistrationService } from './registration.service';
 import { CurrentStaff, StaffGuard } from './staff.guard';
 
 @ApiTags('auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly registration: RegistrationService,
+  ) {}
+
+  @Post('register-restaurant')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 5, ttl: 10 * 60_000 } })
+  @ApiOperation({ summary: 'Otvara nov restoran i prijavljuje vlasnika' })
+  @ApiCreatedResponse({ type: LoginResponseDto })
+  @ApiConflictResponse({ description: 'Email je zauzet' })
+  @ApiTooManyRequestsResponse({ description: 'Previše pokušaja' })
+  registerRestaurant(
+    @Body() dto: RegisterRestaurantDto,
+  ): Promise<LoginResponseDto> {
+    return this.registration.register(dto);
+  }
 
   @Post('login')
   @HttpCode(200)

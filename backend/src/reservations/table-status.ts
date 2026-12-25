@@ -1,4 +1,5 @@
 import { ReservationStatus } from '../generated/prisma/enums';
+import { SEATED_STATUSES } from './reservation-rules';
 
 export enum TableStatus {
   FREE = 'FREE',
@@ -25,7 +26,7 @@ export interface TableState {
 
 /**
  * Računa status stola za traženi termin. Očekuje samo rezervacije tog stola
- * koje ga zauzimaju (HELD, CONFIRMED, WALK_IN), uključujući i one posle termina
+ * koje ga zauzimaju (BLOCKING_STATUSES), uključujući i one posle termina
  * da bi `occupiedUntil` obuhvatio rezervacije koje se nastavljaju jedna na drugu.
  */
 export function computeTableState(
@@ -51,7 +52,7 @@ export function computeTableState(
 
   const has = (status: ReservationStatus) =>
     overlapping.some((r) => r.status === status);
-  if (has(ReservationStatus.WALK_IN)) {
+  if (SEATED_STATUSES.some(has)) {
     return { status: TableStatus.OCCUPIED, occupiedUntil, expiresAt: null };
   }
   if (has(ReservationStatus.CONFIRMED)) {

@@ -24,8 +24,14 @@ import {
 } from '../../core/models/api.models';
 import { RealtimeService } from '../../core/realtime/realtime.service';
 import { ClockService } from '../../core/time/clock.service';
-import { toSelection } from '../../core/time/slot';
-import { CURRENT_WINDOW_MINUTES, currentFor, nextFor, splitByRelevance } from './reservation-view';
+import { formatTime, toSelection } from '../../core/time/slot';
+import {
+  CURRENT_WINDOW_MINUTES,
+  currentFor,
+  followingFor,
+  nextFor,
+  splitByRelevance,
+} from './reservation-view';
 
 const REFRESH_MS = 60_000;
 const EVENT_DEBOUNCE_MS = 100;
@@ -75,6 +81,9 @@ export class StaffStore {
   readonly tables = computed(() =>
     (this.availability()?.tables ?? []).filter((t) => t.zoneId === this.activeZoneId()),
   );
+  readonly fixtures = computed(() =>
+    (this.availability()?.fixtures ?? []).filter((f) => f.zoneId === this.activeZoneId()),
+  );
   readonly freeCount = computed(
     () => (this.availability()?.tables ?? []).filter((t) => t.status === 'FREE').length,
   );
@@ -94,6 +103,12 @@ export class StaffStore {
   readonly nextReservation = computed(() => {
     const table = this.selectedTable();
     return table && nextFor(this.reservations(), table.id, this.clock.now());
+  });
+
+  /** Rezervacija koja ograničava produženje izabrane. */
+  readonly followingReservation = computed(() => {
+    const reservation = this.selectedReservation();
+    return reservation && followingFor(this.reservations(), reservation);
   });
 
   constructor() {
@@ -186,6 +201,30 @@ export class StaffStore {
     );
   }
 
+  checkIn(reservation: StaffReservation): void {
+    this.run(
+      this.reservationsApi.setStatus(reservation.id, 'SEATED'),
+      `Gost je za stolom ${reservation.tableNumber}.`,
+      true,
+    );
+  }
+
+  noShow(reservation: StaffReservation): void {
+    this.run(
+      this.reservationsApi.setStatus(reservation.id, 'NO_SHOW'),
+      `Gost se nije pojavio. Sto ${reservation.tableNumber} je slobodan.`,
+      true,
+    );
+  }
+
+  extend(reservation: StaffReservation, minutes: 30 | 60): void {
+    this.run(
+      this.reservationsApi.extend(reservation.id, minutes),
+      ({ endTime }) => `Sto ${reservation.tableNumber} je produžen do ${formatTime(endTime)}.`,
+      true,
+    );
+  }
+
   finish(reservation: StaffReservation): void {
     this.run(
       this.reservationsApi.setStatus(reservation.id, 'COMPLETED'),
@@ -209,21 +248,26 @@ export class StaffStore {
     this.selection.set(selection);
   }
 
-  private run(action: Observable<Reservation>, success: string): void {
+  /** `explained`: server za konflikt šalje razlog koji pomaže radniku. */
+  private run(
+    action: Observable<Reservation>,
+    success: string | ((updated: Reservation) => string),
+    explained = false,
+  ): void {
     if (this.busy()) return;
     this.busy.set(true);
     this.actionError.set(null);
     action.subscribe({
-      next: () => {
+      next: (updated) => {
         this.busy.set(false);
         this.closePanel();
-        this.message.set(success);
+        this.message.set(typeof success === 'string' ? success : success(updated));
         this.refresh();
       },
       error: (error: unknown) => {
         this.busy.set(false);
         this.actionError.set(
-          errorStatus(error) === 409
+          errorStatus(error) === 409 && !explained
             ? 'Stanje stola se u međuvremenu promenilo. Proveri ga i pokušaj ponovo.'
             : errorMessage(error),
         );

@@ -30,6 +30,7 @@ import {
   HoldReservationDto,
   WalkInReservationDto,
 } from './dto/create-reservation.dto';
+import { ExtendReservationDto } from './dto/extend-reservation.dto';
 import { ReservationDto } from './dto/reservation.dto';
 import {
   ListReservationsQueryDto,
@@ -108,12 +109,30 @@ export class ReservationsController {
     return this.reservations.release(id);
   }
 
+  @Post(':id/extend')
+  @HttpCode(200)
+  @UseGuards(StaffGuard)
+  @ApiBearerAuth()
+  @ApiUnauthorizedResponse({ description: 'Potrebna je prijava' })
+  @ApiForbiddenResponse({ description: 'Rezervacija je iz drugog restorana' })
+  @ApiOperation({ summary: 'Produžava boravak gosta koji sedi za stolom' })
+  @ApiOkResponse({ type: ReservationDto })
+  @ApiNotFoundResponse({ description: 'Rezervacija ne postoji' })
+  @ApiConflictResponse({ description: 'Sledi druga rezervacija' })
+  extend(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ExtendReservationDto,
+    @CurrentStaff() staff: StaffUserDto,
+  ): Promise<ReservationDto> {
+    return this.reservations.extend(id, dto.minutes, staff.restaurant.id);
+  }
+
   @Patch(':id/status')
   @UseGuards(StaffGuard)
   @ApiBearerAuth()
   @ApiUnauthorizedResponse({ description: 'Potrebna je prijava' })
   @ApiForbiddenResponse({ description: 'Rezervacija je iz drugog restorana' })
-  @ApiOperation({ summary: 'Završava ili otkazuje rezervaciju' })
+  @ApiOperation({ summary: 'Dolazak, nedolazak, završetak ili otkazivanje' })
   @ApiOkResponse({ type: ReservationDto })
   @ApiNotFoundResponse({ description: 'Rezervacija ne postoji' })
   @ApiConflictResponse({ description: 'Promena statusa nije dozvoljena' })

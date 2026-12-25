@@ -18,7 +18,11 @@ import { WalkInForm } from './walk-in-form';
         @if (store.selectedReservation(); as reservation) {
           <app-reservation-actions
             [reservation]="reservation"
+            [following]="store.followingReservation()"
             [busy]="store.busy()"
+            (arrived)="store.checkIn(reservation)"
+            (missed)="store.noShow(reservation)"
+            (extended)="store.extend(reservation, $event)"
             (finished)="store.finish(reservation)"
             (cancelled)="store.cancel(reservation)"
           />

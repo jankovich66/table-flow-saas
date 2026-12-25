@@ -1,15 +1,18 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { FixtureType } from '../../core/models/api.models';
 import { AuthStore } from '../../core/auth/auth.store';
 import { HasUnsavedChanges } from '../../core/unsaved-changes.guard';
 import { Notice } from '../../shared/notice';
 import { ZoneTabs } from '../floor-plan/zone-tabs';
 import { EditorCanvas } from './editor-canvas';
+import { FIXTURE_NAME } from './draft';
 import { EditorStore } from './editor.store';
+import { FixtureInspector } from './fixture-inspector';
 import { TableInspector } from './table-inspector';
 
 @Component({
   selector: 'app-floor-editor-page',
-  imports: [EditorCanvas, Notice, TableInspector, ZoneTabs],
+  imports: [EditorCanvas, FixtureInspector, Notice, TableInspector, ZoneTabs],
   providers: [EditorStore],
   template: `
     <main class="px-4 py-5 sm:px-6">
@@ -93,10 +96,12 @@ import { TableInspector } from './table-inspector';
             @if (store.activeZone()) {
               <app-editor-canvas
                 [tables]="store.tables()"
-                [selectedKey]="store.selected()?.key ?? null"
+                [fixtures]="store.fixtures()"
+                [selectedKey]="store.selected()?.key ?? store.selectedFixture()?.key ?? null"
                 [problems]="store.problems()"
                 (selected)="store.select($event)"
                 (moved)="store.move($event.key, $event.x, $event.y)"
+                (resized)="store.resize($event.key, $event, $event.edge)"
                 (nudged)="store.nudge($event.key, $event.dx, $event.dy)"
               />
             } @else {
@@ -111,12 +116,27 @@ import { TableInspector } from './table-inspector';
             <section aria-label="Svojstva">
               <button
                 type="button"
-                class="btn-secondary mb-6 w-full"
+                class="btn-secondary w-full"
                 [disabled]="store.busy()"
                 (click)="store.add()"
               >
                 Dodaj novi sto
               </button>
+              <div role="group" aria-labelledby="add-fixture" class="mt-4 mb-6">
+                <span id="add-fixture" class="field-label">Dodaj element</span>
+                <div class="grid grid-cols-4 gap-2">
+                  @for (option of fixtureTypes; track option.type) {
+                    <button
+                      type="button"
+                      class="h-11 rounded-lg border border-slate-700 text-sm font-semibold text-slate-200 transition-colors hover:border-slate-500 hover:bg-slate-800 disabled:opacity-50"
+                      [disabled]="store.busy()"
+                      (click)="store.addFixture(option.type)"
+                    >
+                      {{ option.name }}
+                    </button>
+                  }
+                </div>
+              </div>
               @if (store.selected(); as table) {
                 <app-table-inspector
                   [table]="table"
@@ -125,10 +145,18 @@ import { TableInspector } from './table-inspector';
                   (changed)="store.change(table.key, $event)"
                   (removed)="store.remove(table.key)"
                 />
+              } @else if (store.selectedFixture(); as fixture) {
+                <app-fixture-inspector
+                  [fixture]="fixture"
+                  [problems]="store.problems().get(fixture.key) ?? []"
+                  [disabled]="store.busy()"
+                  (changed)="store.changeFixture(fixture.key, $event)"
+                  (removed)="store.remove(fixture.key)"
+                />
               } @else {
                 <p class="text-slate-400">
-                  Izaberi sto da mu promeniš svojstva ili ga prevuci na novo mesto. Izabran sto se
-                  pomera i strelicama.
+                  Izaberi sto ili element da mu promeniš svojstva, ili ga prevuci na novo mesto.
+                  Izabrano se pomera i strelicama.
                 </p>
                 @if (store.tables().length === 0) {
                   <button
@@ -164,11 +192,14 @@ export class FloorEditorPage implements HasUnsavedChanges {
   private readonly auth = inject(AuthStore);
 
   protected readonly restaurantName = computed(() => this.auth.user()?.restaurant.name ?? '');
+  protected readonly fixtureTypes = (['BAR', 'ENTRANCE', 'WALL', 'RESTROOM'] as FixtureType[]).map(
+    (type) => ({ type, name: FIXTURE_NAME[type] }),
+  );
   protected readonly addingZone = signal(false);
   protected readonly status = computed(() => {
     const message = this.store.message();
     if (message) return message;
-    if (this.store.problems().size > 0) return 'Ispravi crveno označene stolove pre čuvanja.';
+    if (this.store.problems().size > 0) return 'Ispravi ono što je označeno crveno pre čuvanja.';
     return this.store.dirty() ? 'Imaš nesačuvane izmene.' : '';
   });
 

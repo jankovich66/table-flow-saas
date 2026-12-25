@@ -3,7 +3,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { catchError, map, Observable, of, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { errorStatus } from '../api/api-error';
-import { LoginResponse, StaffUser } from '../models/api.models';
+import { LoginResponse, RegisterRestaurantRequest, StaffUser } from '../models/api.models';
 
 const STORAGE_KEY = 'table-flow.session';
 
@@ -19,6 +19,16 @@ export class AuthStore {
   login(email: string, password: string): Observable<StaffUser> {
     return this.http
       .post<LoginResponse>(`${environment.apiUrl}/auth/login`, { email, password })
+      .pipe(
+        tap((session) => this.store(session)),
+        map(({ user }) => user),
+      );
+  }
+
+  /** Otvara nov restoran; vlasnik je odmah prijavljen. */
+  register(request: RegisterRestaurantRequest): Observable<StaffUser> {
+    return this.http
+      .post<LoginResponse>(`${environment.apiUrl}/auth/register-restaurant`, request)
       .pipe(
         tap((session) => this.store(session)),
         map(({ user }) => user),

@@ -3,7 +3,18 @@ import { TestBed } from '@angular/core/testing';
 import { NEVER, of, throwError } from 'rxjs';
 import { FloorLayoutApi } from '../../core/api/floor-layout.api';
 import { LayoutTable, LayoutZone } from '../../core/models/api.models';
-import { applyChange, DraftTable, findProblems, moveTo, placeNewTable, toDraft } from './draft';
+import {
+  applyChange,
+  applyFixtureChange,
+  DraftFixture,
+  DraftTable,
+  findProblems,
+  moveTo,
+  placeNewFixture,
+  placeNewTable,
+  resizeTo,
+  toDraft,
+} from './draft';
 import { EditorCanvas } from './editor-canvas';
 import { EditorStore } from './editor.store';
 import { isInsideCanvas, tablesOverlap } from './layout-geometry';
@@ -55,7 +66,7 @@ describe('Nacrt rasporeda', () => {
 
   it('prijavljuje oba stola koja se preklapaju i zauzete brojeve', () => {
     const tables = draft(table(1, 50), table(2, 150), table(3, 500));
-    const problems = findProblems(tables, new Set([3]));
+    const problems = findProblems(tables, [], new Set([3]));
     expect(problems.get('t1')).toEqual(['Preklapa se sa: 2.']);
     expect(problems.get('t2')).toEqual(['Preklapa se sa: 1.']);
     expect(problems.get('t3')).toEqual(['Broj stola postoji u drugoj zoni.']);
@@ -64,7 +75,7 @@ describe('Nacrt rasporeda', () => {
   it('nov sto staje na slobodno mesto, dok ga ima', () => {
     const tables = draft();
     for (let n = 1; ; n++) {
-      const next = placeNewTable(tables, n, `k${n}`);
+      const next = placeNewTable(tables, [], n, `k${n}`);
       if (!next) break;
       expect(isInsideCanvas(next)).toBeTrue();
       expect(tables.some((t) => tablesOverlap(t, next))).toBeFalse();
@@ -74,18 +85,69 @@ describe('Nacrt rasporeda', () => {
   });
 });
 
+describe('Elementi sale', () => {
+  const wall: DraftFixture = {
+    key: 'zid',
+    type: 'WALL',
+    label: '',
+    x: 200,
+    y: 100,
+    width: 100,
+    height: 20,
+    rotation: 0,
+  };
+
+  it('promena veličine zadržava suprotnu ivicu', () => {
+    expect(resizeTo(wall, { x: 352, y: 999 }, 'right')).toEqual({ ...wall, width: 150 });
+    expect(resizeTo(wall, { x: 0, y: 161 }, 'bottom')).toEqual({ ...wall, height: 60 });
+    expect(resizeTo(wall, { x: 0, y: 0 }, 'corner')).toEqual({ ...wall, width: 10, height: 10 });
+  });
+
+  it('promena veličine prati rotaciju', () => {
+    // Uspravan zid ide od y=60 do y=160; donji kraj se vuče do 210.
+    const longer = resizeTo({ ...wall, rotation: 90 }, { x: 250, y: 210 }, 'right');
+    expect(longer.width).toBe(150);
+    expect(longer.x + longer.width / 2).toBe(250);
+    expect(longer.y + longer.height / 2 - longer.width / 2).toBe(60);
+  });
+
+  it('rotiran zid uz ivicu ostaje u sali', () => {
+    const turned = applyFixtureChange({ ...wall, y: 0, width: 200, height: 10 }, { rotation: 90 });
+    expect(findProblems([], [turned], new Set()).size).toBe(0);
+    expect(applyFixtureChange(wall, { label: 'Zid' })).toEqual({ ...wall, label: 'Zid' });
+  });
+
+  it('sto na elementu je greška, a stolice smeju do njega', () => {
+    const beside = draft(table(1, 200, { y: 120 }));
+    expect(findProblems(beside, [wall], new Set()).size).toBe(0);
+    const onTop = draft(table(1, 200, { y: 110 }));
+    expect(findProblems(onTop, [wall], new Set()).get('t1')).toEqual(['Stoji na elementu: Zid.']);
+  });
+
+  it('nov element zaobilazi stolove i druge elemente', () => {
+    const tables = draft(table(1, 20, { y: 20 }));
+    const bar = placeNewFixture(tables, [], 'BAR', 'a');
+    const second = bar && placeNewFixture(tables, [bar], 'BAR', 'b');
+    expect(bar && findProblems(tables, [bar], new Set()).size).toBe(0);
+    expect(second).not.toBeNull();
+    expect([second?.x, second?.y]).not.toEqual([bar?.x, bar?.y]);
+  });
+});
+
 describe('EditorStore', () => {
   const garden: LayoutZone = {
     id: 'basta',
     name: 'Bašta',
     layoutVersion: 1,
     tables: [table(7, 50)],
+    fixtures: [],
   };
   const hall: LayoutZone = {
     id: 'sala',
     name: 'Sala',
     layoutVersion: 3,
     tables: [table(1, 50), table(2, 250)],
+    fixtures: [],
   };
   let api: jasmine.SpyObj<FloorLayoutApi>;
   let store: EditorStore;
@@ -124,6 +186,7 @@ describe('EditorStore', () => {
   it('ne gubi korake kada strelice stižu brže od prikaza', () => {
     const fixture = TestBed.createComponent(EditorCanvas);
     fixture.componentRef.setInput('tables', store.tables());
+    fixture.componentRef.setInput('fixtures', []);
     fixture.componentRef.setInput('selectedKey', 't2');
     fixture.componentRef.setInput('problems', store.problems());
     fixture.componentInstance.nudged.subscribe(({ key, dx, dy }) => store.nudge(key, dx, dy));
@@ -142,6 +205,7 @@ describe('EditorStore', () => {
       ...hall,
       layoutVersion: 4,
       tables: [table(1, 50), table(8, 200, { id: 'novi-id' })],
+      fixtures: [],
     };
     api.save.and.returnValue(of(saved));
     store.remove('t2');
@@ -160,6 +224,34 @@ describe('EditorStore', () => {
     expect(store.activeZone()?.layoutVersion).toBe(4);
     expect(store.selected()?.id).toBe('novi-id');
     expect(store.message()).toContain('sačuvan');
+  });
+
+  it('šalje elemente i zadržava izbor postojećeg', () => {
+    const bar = {
+      id: 'sank',
+      type: 'BAR' as const,
+      label: 'Šank',
+      x: 500,
+      y: 300,
+      width: 200,
+      height: 40,
+      rotation: 0,
+    };
+    api.load.and.returnValue(of([{ ...hall, fixtures: [bar] }]));
+    api.save.and.returnValue(of({ ...hall, fixtures: [{ ...bar, x: 510 }] }));
+    store.load();
+    expect(store.dirty()).toBeFalse();
+    store.select('sank');
+    store.nudge('sank', 10, 0);
+    store.addFixture('WALL');
+    store.remove(store.selectedFixture()?.key ?? '');
+    store.select('sank');
+    store.save();
+
+    const [, request] = api.save.calls.mostRecent().args;
+    expect(request.fixtures).toEqual([{ ...bar, x: 510 }]);
+    expect(store.selectedFixture()?.id).toBe('sank');
+    expect(store.dirty()).toBeFalse();
   });
 
   it('409 zadržava izmene i nudi ponovno učitavanje', () => {

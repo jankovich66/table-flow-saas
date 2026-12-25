@@ -24,21 +24,34 @@ enum TableShape {
 enum ReservationStatus {
   HELD
   CONFIRMED
+  /// Gost sa rezervacijom je stigao i sedi
+  SEATED
   WALK_IN
   CANCELLED
   COMPLETED
+  /// Gost se nije pojavio
+  NO_SHOW
+}
+
+enum FixtureType {
+  BAR
+  ENTRANCE
+  WALL
+  RESTROOM
 }
 
 model User {
-  id           String      @id @default(uuid()) @db.Uuid
-  email        String      @unique
-  passwordHash String
-  name         String
-  role         UserRole    @default(GUEST)
-  restaurantId String?     @db.Uuid
-  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
-  createdAt    DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime    @updatedAt @db.Timestamptz(3)
+  id            String      @id @default(uuid()) @db.Uuid
+  email         String      @unique
+  passwordHash  String
+  name          String
+  role          UserRole    @default(GUEST)
+  restaurantId  String?     @db.Uuid
+  restaurant    Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  /// Deaktiviran nalog ne može da se prijavi
+  deactivatedAt DateTime?   @db.Timestamptz(3)
+  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime    @updatedAt @db.Timestamptz(3)
 
   @@index([restaurantId])
 }
@@ -71,6 +84,7 @@ model FloorZone {
   restaurantId String            @db.Uuid
   restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   tables       RestaurantTable[]
+  fixtures     FloorFixture[]
 
   /// Raste pri svakoj izmeni rasporeda; štiti od gaženja tuđih izmena
   layoutVersion Int       @default(1)
@@ -78,6 +92,22 @@ model FloorZone {
   archivedAt    DateTime? @db.Timestamptz(3)
 
   @@unique([restaurantId, name], where: { archivedAt: null })
+}
+
+/// Nepokretni deo sale (šank, ulaz, zid, toalet); isti koordinatni sistem kao sto.
+model FloorFixture {
+  id       String      @id @default(uuid()) @db.Uuid
+  zoneId   String      @db.Uuid
+  zone     FloorZone   @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  type     FixtureType
+  label    String      @default("")
+  x        Float
+  y        Float
+  width    Float
+  height   Float
+  rotation Float       @default(0)
+
+  @@index([zoneId])
 }
 
 /// x/y je gornji levi ugao stola na platnu zone (800x500).

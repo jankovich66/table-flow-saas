@@ -10,7 +10,21 @@ import {
 import { StaffReservation } from '../../core/models/api.models';
 import { ClockService } from '../../core/time/clock.service';
 import { formatCountdown, formatTime } from '../../core/time/slot';
-import { CURRENT_WINDOW_MINUTES, guestLabel, isOpen, STATUS_LABEL } from './reservation-view';
+import {
+  CURRENT_WINDOW_MINUTES,
+  extensionBlockedBy,
+  guestLabel,
+  isSeated,
+  STATUS_LABEL,
+} from './reservation-view';
+
+const EXTENSIONS = [30, 60] as const;
+
+interface Question {
+  text: string;
+  confirm: string;
+  action: 'cancel' | 'no-show';
+}
 
 @Component({
   selector: 'app-reservation-actions',
@@ -49,43 +63,83 @@ import { CURRENT_WINDOW_MINUTES, guestLabel, isOpen, STATUS_LABEL } from './rese
         >
           Oslobodi zaključan sto
         </button>
-      } @else if (open()) {
-        @if (confirmingCancel()) {
-          <p role="alert" class="text-slate-200">
-            Otkazana rezervacija ne može da se vrati. Otkazati?
-          </p>
+      } @else if (confirming(); as question) {
+        <p role="alert" class="text-slate-200">{{ question.text }}</p>
+        <button
+          type="button"
+          class="inline-flex h-14 items-center justify-center rounded-lg bg-rose-600 px-5 font-semibold text-white transition-colors hover:bg-rose-500 disabled:opacity-50"
+          [disabled]="busy()"
+          (click)="answer(question)"
+        >
+          {{ question.confirm }}
+        </button>
+        <button
+          type="button"
+          class="btn-secondary h-14"
+          [disabled]="busy()"
+          (click)="confirming.set(null)"
+        >
+          Ne, zadrži
+        </button>
+      } @else if (r.status === 'CONFIRMED') {
+        @if (canCheckIn()) {
           <button
             type="button"
-            class="inline-flex h-14 items-center justify-center rounded-lg bg-rose-600 px-5 font-semibold text-white transition-colors hover:bg-rose-500 disabled:opacity-50"
+            class="btn-primary h-14"
             [disabled]="busy()"
-            (click)="cancelled.emit()"
+            (click)="arrived.emit()"
           >
-            Da, otkaži rezervaciju
+            Gost stigao (Check-in)
           </button>
+        }
+        @if (started()) {
           <button
             type="button"
             class="btn-secondary h-14"
             [disabled]="busy()"
-            (click)="confirmingCancel.set(false)"
+            (click)="confirming.set(noShowQuestion)"
           >
-            Ne, zadrži
+            Nije se pojavio (No-Show)
           </button>
-        } @else {
-          @if (started()) {
+        }
+        <button
+          type="button"
+          class="btn-secondary h-14"
+          [disabled]="busy()"
+          (click)="confirming.set(cancelQuestion)"
+        >
+          Otkaži
+        </button>
+      } @else if (seated()) {
+        <button
+          type="button"
+          class="btn-primary h-14"
+          [disabled]="busy()"
+          (click)="finished.emit()"
+        >
+          Oslobodi sto (Završeno)
+        </button>
+        <div role="group" aria-label="Produži boravak" class="grid grid-cols-2 gap-3">
+          @for (option of extensions(); track option.minutes) {
             <button
               type="button"
-              class="btn-primary h-14"
-              [disabled]="busy()"
-              (click)="finished.emit()"
+              class="btn-secondary h-14"
+              [disabled]="busy() || option.blocked"
+              (click)="extended.emit(option.minutes)"
             >
-              Oslobodi sto (Završeno)
+              +{{ option.minutes }} min
             </button>
           }
+        </div>
+        @if (extensionNote(); as note) {
+          <p class="text-sm text-slate-300">{{ note }}</p>
+        }
+        @if (r.status === 'WALK_IN') {
           <button
             type="button"
             class="btn-secondary h-14"
             [disabled]="busy()"
-            (click)="confirmingCancel.set(true)"
+            (click)="confirming.set(cancelQuestion)"
           >
             Otkaži
           </button>
@@ -100,24 +154,67 @@ export class ReservationActions {
 
   readonly reservation = input.required<StaffReservation>();
   readonly busy = input.required<boolean>();
+  /** Sledeća rezervacija istog stola. */
+  readonly following = input.required<StaffReservation | null>();
+  readonly arrived = output<void>();
+  readonly missed = output<void>();
+  readonly extended = output<30 | 60>();
   readonly finished = output<void>();
   readonly cancelled = output<void>();
 
-  private readonly reservationId = computed(() => this.reservation().id);
-  protected readonly confirmingCancel = linkedSignal(() => {
-    this.reservationId();
-    return false;
+  protected readonly noShowQuestion: Question = {
+    text: 'Sto se odmah oslobađa, a ovo ne može da se vrati. Gost se nije pojavio?',
+    confirm: 'Da, nije se pojavio',
+    action: 'no-show',
+  };
+  protected readonly cancelQuestion: Question = {
+    text: 'Otkazana rezervacija ne može da se vrati. Otkazati?',
+    confirm: 'Da, otkaži rezervaciju',
+    action: 'cancel',
+  };
+
+  /** Druga rezervacija ili nov status poništavaju započetu potvrdu. */
+  private readonly subject = computed(
+    () => `${this.reservation().id} ${this.reservation().status}`,
+  );
+  protected readonly confirming = linkedSignal<string, Question | null>({
+    source: this.subject,
+    computation: () => null,
   });
   protected readonly guest = computed(() => guestLabel(this.reservation()));
-  protected readonly open = computed(() => isOpen(this.reservation()));
-  /** Buduća rezervacija može samo da se otkaže. */
+  protected readonly seated = computed(() => isSeated(this.reservation()));
   protected readonly started = computed(
-    () =>
-      Date.parse(this.reservation().startTime) < this.clock.now() + CURRENT_WINDOW_MINUTES * 60_000,
+    () => Date.parse(this.reservation().startTime) <= this.clock.now(),
   );
+  protected readonly canCheckIn = computed(() => {
+    const { startTime, endTime } = this.reservation();
+    const now = this.clock.now();
+    return (
+      Date.parse(startTime) <= now + CURRENT_WINDOW_MINUTES * 60_000 && Date.parse(endTime) > now
+    );
+  });
+  protected readonly extensions = computed(() =>
+    EXTENSIONS.map((minutes) => ({
+      minutes,
+      blocked: extensionBlockedBy(this.reservation(), this.following(), minutes, this.clock.now()),
+    })),
+  );
+  protected readonly extensionNote = computed(() => {
+    const reasons = this.extensions().map((option) => option.blocked);
+    const following = this.following();
+    if (reasons.includes('reservation') && following) {
+      return `Sledeća rezervacija počinje u ${formatTime(following.startTime)}.`;
+    }
+    return reasons.includes('limit') ? 'Boravak može da traje najviše 8 sati.' : null;
+  });
   protected readonly countdown = computed(() =>
     formatCountdown(Date.parse(this.reservation().expiresAt ?? '') - this.clock.now()),
   );
   protected readonly statusLabel = STATUS_LABEL;
   protected readonly time = formatTime;
+
+  protected answer({ action }: Question): void {
+    if (action === 'cancel') this.cancelled.emit();
+    else this.missed.emit();
+  }
 }

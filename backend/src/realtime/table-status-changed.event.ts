@@ -3,7 +3,15 @@ import { TableStatus } from '../reservations/table-status';
 export const TABLE_STATUS_CHANGED = 'tableStatusChanged';
 
 export type TableStatusChangeReason =
-  'HOLD' | 'CONFIRM' | 'WALK_IN' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
+  | 'HOLD'
+  | 'CONFIRM'
+  | 'WALK_IN'
+  | 'SEATED'
+  | 'EXTENDED'
+  | 'COMPLETED'
+  | 'NO_SHOW'
+  | 'CANCELLED'
+  | 'EXPIRED';
 
 /**
  * Javni događaj: namerno bez podataka o gostu i ID-ja rezervacije, jer je ID

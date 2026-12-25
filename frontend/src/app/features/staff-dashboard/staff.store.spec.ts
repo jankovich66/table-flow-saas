@@ -12,7 +12,7 @@ import {
 } from '../../core/models/api.models';
 import { RealtimeService } from '../../core/realtime/realtime.service';
 import { ClockService } from '../../core/time/clock.service';
-import { splitByRelevance } from './reservation-view';
+import { extensionBlockedBy, followingFor, splitByRelevance } from './reservation-view';
 import { StaffStore } from './staff.store';
 
 const NOW = Date.parse('2027-01-15T18:00:00Z');
@@ -75,6 +75,7 @@ const availability: RestaurantAvailability = {
     { id: 'basta', name: 'Bašta' },
     { id: 'sala', name: 'Glavna sala' },
   ],
+  fixtures: [],
   tables: [table(1, 'FREE'), table(2, 'RESERVED'), table(10, 'FREE')],
 };
 const list = [
@@ -94,6 +95,7 @@ describe('StaffStore', () => {
       'listForDay',
       'walkIn',
       'setStatus',
+      'extend',
     ]);
     api.listForDay.and.returnValue(of(list));
     TestBed.configureTestingModule({
@@ -150,6 +152,37 @@ describe('StaffStore', () => {
     expect(store.selectedTable()?.id).toBe('t2');
     expect(store.actionError()).toContain('promenilo');
     expect(store.busy()).toBeFalse();
+  });
+
+  it('check-in i produženje prikazuju razlog koji šalje server', () => {
+    const refused = (message: string) =>
+      throwError(() => new HttpErrorResponse({ status: 409, error: { message } }));
+    api.setStatus.and.returnValue(refused('Prethodni gost je još za stolom.'));
+    store.checkIn(list[1]);
+    expect(api.setStatus).toHaveBeenCalledOnceWith('u toku', 'SEATED');
+    expect(store.actionError()).toBe('Prethodni gost je još za stolom.');
+
+    api.extend.and.returnValue(of({ ...list[1], endTime: at('19:30') }));
+    store.extend(list[1], 30);
+    expect(api.extend).toHaveBeenCalledOnceWith('u toku', 30);
+    expect(store.message()).toBe('Sto 2 je produžen do 20:30.');
+  });
+
+  it('produženje staje pred sledeću rezervaciju i na 8 sati', () => {
+    const seated = reservation('sedi', 1, '17:00', '18:30', 'SEATED');
+    const next = followingFor([...list, seated], seated);
+    expect(next?.id).toBe('veceras');
+    expect(extensionBlockedBy(seated, next, 60, NOW)).toBeNull();
+    expect(extensionBlockedBy({ ...seated, endTime: at('19:01') }, next, 30, NOW)).toBe(
+      'reservation',
+    );
+    const long = reservation('dugo', 1, '10:45', '18:30', 'WALK_IN');
+    expect(extensionBlockedBy(long, null, 30, NOW)).toBe('limit');
+    // Preko vremena: produženje se računa od sada.
+    const over = reservation('kasni', 1, '16:00', '17:30', 'SEATED');
+    expect(extensionBlockedBy(over, { ...seated, startTime: at('18:20') }, 30, NOW)).toBe(
+      'reservation',
+    );
   });
 
   it('dvostruki klik šalje samo jedan zahtev', () => {

@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { errorMessage } from '../../core/api/api-error';
 import { AuthStore } from '../../core/auth/auth.store';
 
 @Component({
   selector: 'app-login-page',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, RouterLink],
   template: `
     <main class="mx-auto max-w-sm px-4 py-12 sm:py-20">
       <h1 class="text-3xl font-extrabold tracking-tight text-white">Prijava za osoblje</h1>
@@ -40,6 +40,12 @@ import { AuthStore } from '../../core/auth/auth.store';
           {{ submitting() ? 'Prijavljivanje…' : 'Prijavi se' }}
         </button>
       </form>
+      <p class="mt-8 text-slate-400">
+        Imaš restoran, a nemaš nalog?
+        <a routerLink="/register" class="font-semibold text-slate-100 underline underline-offset-4"
+          >Otvori restoran</a
+        >
+      </p>
     </main>
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

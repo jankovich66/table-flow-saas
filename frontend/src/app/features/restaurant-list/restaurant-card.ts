@@ -1,19 +1,18 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Restaurant } from '../../core/models/api.models';
+import { RestaurantImage } from '../../shared/restaurant-image';
 
 @Component({
   selector: 'app-restaurant-card',
-  imports: [RouterLink],
+  imports: [RestaurantImage, RouterLink],
   template: `
     @let r = restaurant();
     <a
       [routerLink]="['/restaurants', r.slug]"
       class="group flex h-full flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 transition duration-200 hover:-translate-y-0.5 hover:border-slate-600"
     >
-      @if (r.imageUrl) {
-        <img [src]="r.imageUrl" alt="" class="h-40 w-full object-cover" />
-      }
+      <app-restaurant-image class="aspect-[5/2] w-full" [name]="r.name" [imageUrl]="r.imageUrl" />
       <div class="flex flex-1 flex-col p-6">
         <h2 class="text-xl font-bold text-white">{{ r.name }}</h2>
         <p class="mt-1 text-slate-300">{{ r.address }}, {{ r.city }}</p>

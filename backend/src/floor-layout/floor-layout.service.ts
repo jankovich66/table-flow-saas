@@ -3,15 +3,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma } from '../generated/prisma/client';
+import { isUniqueViolation } from '../common/prisma-errors';
+import type { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ReservationExpiryService } from '../reservations/reservation-expiry.service';
 import { BLOCKING_STATUSES } from '../reservations/reservation-rules';
 import { LayoutZoneDto, SaveLayoutDto } from './dto/floor-layout.dto';
 import { assertValidLayout } from './layout-validation';
-
-const UNIQUE_VIOLATION = 'P2002';
 
 const ZONE_FIELDS = {
   id: true,
@@ -25,6 +24,19 @@ const ZONE_FIELDS = {
       tableNumber: true,
       capacity: true,
       shape: true,
+      x: true,
+      y: true,
+      width: true,
+      height: true,
+      rotation: true,
+    },
+  },
+  fixtures: {
+    orderBy: { id: 'asc' },
+    select: {
+      id: true,
+      type: true,
+      label: true,
       x: true,
       y: true,
       width: true,
@@ -107,7 +119,7 @@ export class FloorLayoutService {
     zoneId: string,
     dto: SaveLayoutDto,
   ): Promise<LayoutZoneDto> {
-    assertValidLayout(dto.tables);
+    assertValidLayout(dto);
     // Istekla zaključavanja ne smeju da spreče brisanje stola.
     await this.expiry.expire({ restaurantId });
 
@@ -129,7 +141,7 @@ export class FloorLayoutService {
     tx: Prisma.TransactionClient,
     restaurantId: string,
     zoneId: string,
-    { version, tables, deletedIds }: SaveLayoutDto,
+    { version, tables, deletedIds, fixtures }: SaveLayoutDto,
   ): Promise<LayoutZoneDto> {
     const { layoutVersion } = await lockZone(tx, restaurantId, zoneId);
     // Isti redovi koje zaključava i rezervacija, pa se te dve radnje ne mešaju.
@@ -147,9 +159,7 @@ export class FloorLayoutService {
       sent.length !== existing.length ||
       sent.some((id, i) => id !== existing[i])
     ) {
-      throw new ConflictException(
-        'Raspored je u međuvremenu promenjen. Učitaj ga ponovo.',
-      );
+      throw staleLayout();
     }
 
     await this.assertNumbersFree(tx, restaurantId, zoneId, tables);
@@ -174,11 +184,36 @@ export class FloorLayoutService {
         });
       }
     }
+    await this.saveFixtures(tx, zoneId, fixtures);
     return tx.floorZone.update({
       where: { id: zoneId },
       data: { layoutVersion: { increment: 1 } },
       select: ZONE_FIELDS,
     });
+  }
+
+  /** Elementi nemaju istoriju, pa se izostavljeni zaista brišu. */
+  private async saveFixtures(
+    tx: Prisma.TransactionClient,
+    zoneId: string,
+    fixtures: SaveLayoutDto['fixtures'],
+  ): Promise<void> {
+    await tx.floorFixture.deleteMany({
+      where: { zoneId, id: { notIn: fixtures.flatMap((f) => f.id ?? []) } },
+    });
+    for (const { id, ...data } of fixtures) {
+      if (id) {
+        const { count } = await tx.floorFixture.updateMany({
+          where: { id, zoneId },
+          data,
+        });
+        if (count === 0) {
+          throw staleLayout();
+        }
+      } else {
+        await tx.floorFixture.create({ data: { ...data, zoneId } });
+      }
+    }
   }
 
   private async assertNumbersFree(
@@ -254,6 +289,12 @@ export class FloorLayoutService {
   }
 }
 
+function staleLayout(): ConflictException {
+  return new ConflictException(
+    'Raspored je u međuvremenu promenjen. Učitaj ga ponovo.',
+  );
+}
+
 async function lockZone(
   tx: Prisma.TransactionClient,
   restaurantId: string,
@@ -269,11 +310,4 @@ async function lockZone(
     throw new NotFoundException('Zona ne postoji');
   }
   return zone;
-}
-
-function isUniqueViolation(error: unknown): boolean {
-  return (
-    error instanceof Prisma.PrismaClientKnownRequestError &&
-    error.code === UNIQUE_VIOLATION
-  );
 }

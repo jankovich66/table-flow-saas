@@ -22,6 +22,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/login/login.page').then((m) => m.LoginPage),
   },
   {
+    path: 'register',
+    title: 'Otvori restoran | Table Flow',
+    canActivate: [guestGuard],
+    loadComponent: () => import('./features/register/register.page').then((m) => m.RegisterPage),
+  },
+  {
     path: 'staff/dashboard',
     title: 'Konobar panel | Table Flow',
     canActivate: [staffGuard],
@@ -35,6 +41,12 @@ export const routes: Routes = [
     canDeactivate: [unsavedChangesGuard],
     loadComponent: () =>
       import('./features/floor-editor/floor-editor.page').then((m) => m.FloorEditorPage),
+  },
+  {
+    path: 'admin/staff',
+    title: 'Tim | Table Flow',
+    canActivate: [adminGuard],
+    loadComponent: () => import('./features/team/team.page').then((m) => m.TeamPage),
   },
   { path: '**', redirectTo: '' },
 ];

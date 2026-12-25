@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import { IsEmail, IsNotEmpty, IsString, MaxLength } from 'class-validator';
+import { NormalizeEmail } from '../../common/transforms';
 import { UserRole } from '../../generated/prisma/enums';
 
 export const STAFF_ROLES = [UserRole.ADMIN, UserRole.STAFF] as const;
@@ -8,9 +8,7 @@ export type StaffRole = (typeof STAFF_ROLES)[number];
 
 export class LoginDto {
   @ApiProperty({ example: 'osoblje.kafana@tableflow.rs' })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim().toLowerCase() : value,
-  )
+  @NormalizeEmail()
   @IsEmail()
   email!: string;
 

@@ -8,6 +8,8 @@ export const CHAIR_SPACE = 20;
 export const MIN_TABLE_SIZE = 50;
 export const MAX_TABLE_SIZE = 400;
 export const MAX_CAPACITY = 20;
+/** Zid može da bude tanak koliko i korak mreže. */
+export const MIN_FIXTURE_SIZE = 10;
 
 /** Širina stolice sa razmakom do sledeće. */
 const CHAIR_PITCH = 28;
@@ -16,13 +18,17 @@ const CIRCLE_SIDES = 32;
 /** Stolovi koji se samo dodiruju ne smatraju se preklopljenim. */
 const TOLERANCE = 0.01;
 
-export interface TableGeometry {
-  shape: 'ROUND' | 'RECTANGLE';
+/** Pravougaonik na platnu; x/y je gornji levi ugao pre rotacije oko centra. */
+export interface Box {
   x: number;
   y: number;
   width: number;
   height: number;
   rotation: number;
+}
+
+export interface TableGeometry extends Box {
+  shape: 'ROUND' | 'RECTANGLE';
 }
 
 interface Point {
@@ -32,7 +38,14 @@ interface Point {
 
 /** Da li je ceo sto, zajedno sa stolicama, na platnu. */
 export function isInsideCanvas(table: TableGeometry): boolean {
-  const { left, right, top, bottom } = bounds(table);
+  return fitsCanvas(bounds(table));
+}
+
+export function isFixtureInsideCanvas(fixture: Box): boolean {
+  return fitsCanvas(fixtureBounds(fixture));
+}
+
+function fitsCanvas({ left, right, top, bottom }: Bounds): boolean {
   return (
     left >= -TOLERANCE &&
     top >= -TOLERANCE &&
@@ -41,12 +54,28 @@ export function isInsideCanvas(table: TableGeometry): boolean {
   );
 }
 
+export interface Bounds {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
 /** Pravougaonik koji obuhvata sto i stolice. */
-export function bounds(table: TableGeometry) {
-  const center = centerOf(table);
-  const halfWidth = table.width / 2 + CHAIR_SPACE;
-  const halfHeight = table.height / 2 + CHAIR_SPACE;
-  const angle = radians(table.shape === 'ROUND' ? 0 : table.rotation);
+export function bounds(table: TableGeometry): Bounds {
+  const rotation = table.shape === 'ROUND' ? 0 : table.rotation;
+  return rotatedBounds({ ...table, rotation }, CHAIR_SPACE);
+}
+
+export function fixtureBounds(fixture: Box): Bounds {
+  return rotatedBounds(fixture, 0);
+}
+
+function rotatedBounds(box: Box, margin: number): Bounds {
+  const center = centerOf(box);
+  const halfWidth = box.width / 2 + margin;
+  const halfHeight = box.height / 2 + margin;
+  const angle = radians(box.rotation);
   const cos = Math.abs(Math.cos(angle));
   const sin = Math.abs(Math.sin(angle));
   const x = halfWidth * cos + halfHeight * sin;
@@ -59,10 +88,17 @@ export function bounds(table: TableGeometry) {
   };
 }
 
-/** Preklapanje stvarnih oblika: traži pravac u kome su stolovi razdvojeni. */
 export function tablesOverlap(a: TableGeometry, b: TableGeometry): boolean {
-  const first = outline(a);
-  const second = outline(b);
+  return outlinesOverlap(outline(a, CHAIR_SPACE), outline(b, CHAIR_SPACE));
+}
+
+/** Sto ne sme da stoji na elementu, ali stolice smeju da mu priđu. */
+export function tableHitsFixture(table: TableGeometry, fixture: Box): boolean {
+  return outlinesOverlap(outline(table, 0), rectangle(fixture, 0));
+}
+
+/** Preklapanje stvarnih oblika: traži pravac u kome su razdvojeni. */
+function outlinesOverlap(first: Point[], second: Point[]): boolean {
   return [...axes(first), ...axes(second)].every((axis) => {
     const p = project(first, axis);
     const q = project(second, axis);
@@ -95,22 +131,27 @@ export function fitsChairs(table: TableGeometry, capacity: number): boolean {
   );
 }
 
-function outline(table: TableGeometry): Point[] {
-  const center = centerOf(table);
-  if (table.shape === 'ROUND') {
-    const radius = (table.width / 2 + CHAIR_SPACE) / Math.cos(Math.PI / CIRCLE_SIDES);
-    return Array.from({ length: CIRCLE_SIDES }, (_, i) => {
-      const angle = (2 * Math.PI * (i + 0.5)) / CIRCLE_SIDES;
-      return {
-        x: center.x + radius * Math.cos(angle),
-        y: center.y + radius * Math.sin(angle),
-      };
-    });
+function outline(table: TableGeometry, margin: number): Point[] {
+  if (table.shape === 'RECTANGLE') {
+    return rectangle(table, margin);
   }
-  const halfWidth = table.width / 2 + CHAIR_SPACE;
-  const halfHeight = table.height / 2 + CHAIR_SPACE;
-  const cos = Math.cos(radians(table.rotation));
-  const sin = Math.sin(radians(table.rotation));
+  const center = centerOf(table);
+  const radius = (table.width / 2 + margin) / Math.cos(Math.PI / CIRCLE_SIDES);
+  return Array.from({ length: CIRCLE_SIDES }, (_, i) => {
+    const angle = (2 * Math.PI * (i + 0.5)) / CIRCLE_SIDES;
+    return {
+      x: center.x + radius * Math.cos(angle),
+      y: center.y + radius * Math.sin(angle),
+    };
+  });
+}
+
+function rectangle(box: Box, margin: number): Point[] {
+  const center = centerOf(box);
+  const halfWidth = box.width / 2 + margin;
+  const halfHeight = box.height / 2 + margin;
+  const cos = Math.cos(radians(box.rotation));
+  const sin = Math.sin(radians(box.rotation));
   return [
     { x: -halfWidth, y: -halfHeight },
     { x: halfWidth, y: -halfHeight },
@@ -138,8 +179,8 @@ function project(points: Point[], axis: Point): { min: number; max: number } {
   return { min: Math.min(...values), max: Math.max(...values) };
 }
 
-function centerOf(table: TableGeometry): Point {
-  return { x: table.x + table.width / 2, y: table.y + table.height / 2 };
+function centerOf(box: Box): Point {
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
 function radians(degrees: number): number {

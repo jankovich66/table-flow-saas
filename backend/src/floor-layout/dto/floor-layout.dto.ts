@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -16,21 +16,27 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { TableShape } from '../../generated/prisma/enums';
+import { Trim } from '../../common/transforms';
+import { FixtureType, TableShape } from '../../generated/prisma/enums';
 import {
   CANVAS,
   MAX_CAPACITY,
   MAX_TABLE_SIZE,
+  MIN_FIXTURE_SIZE,
   MIN_TABLE_SIZE,
 } from '../layout-geometry';
 
 const MAX_TABLES = 100;
+const MAX_FIXTURES = 50;
+/**
+ * Ugao pre rotacije može da bude van platna i kada je ceo element na njemu
+ * (npr. dugačak zid okrenut uspravno); stvarne granice proverava raspored.
+ */
+const MIN_POSITION = -CANVAS.width;
 
 export class CreateZoneDto {
   @ApiProperty({ maxLength: 60, example: 'Terasa' })
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @MaxLength(60)
@@ -61,13 +67,13 @@ export class LayoutTableInputDto {
 
   @ApiProperty({ description: 'Gornji levi ugao na platnu 800x500' })
   @IsNumber()
-  @Min(0)
+  @Min(MIN_POSITION)
   @Max(CANVAS.width)
   x!: number;
 
   @ApiProperty()
   @IsNumber()
-  @Min(0)
+  @Min(MIN_POSITION)
   @Max(CANVAS.height)
   y!: number;
 
@@ -81,6 +87,53 @@ export class LayoutTableInputDto {
   @IsNumber()
   @Min(MIN_TABLE_SIZE)
   @Max(MAX_TABLE_SIZE)
+  height!: number;
+
+  @ApiProperty({ minimum: 0, maximum: 359 })
+  @IsInt()
+  @Min(0)
+  @Max(359)
+  rotation!: number;
+}
+
+export class LayoutFixtureInputDto {
+  @ApiPropertyOptional({ format: 'uuid', description: 'Bez ID-a za nov' })
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
+  @ApiProperty({ enum: FixtureType, enumName: 'FixtureType' })
+  @IsEnum(FixtureType)
+  type!: FixtureType;
+
+  @ApiProperty({ maxLength: 30, description: 'Može da bude prazno' })
+  @Trim()
+  @IsString()
+  @MaxLength(30)
+  label!: string;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(MIN_POSITION)
+  @Max(CANVAS.width)
+  x!: number;
+
+  @ApiProperty()
+  @IsNumber()
+  @Min(MIN_POSITION)
+  @Max(CANVAS.height)
+  y!: number;
+
+  @ApiProperty({ minimum: MIN_FIXTURE_SIZE, maximum: CANVAS.width })
+  @IsNumber()
+  @Min(MIN_FIXTURE_SIZE)
+  @Max(CANVAS.width)
+  width!: number;
+
+  @ApiProperty({ minimum: MIN_FIXTURE_SIZE, maximum: CANVAS.width })
+  @IsNumber()
+  @Min(MIN_FIXTURE_SIZE)
+  @Max(CANVAS.width)
   height!: number;
 
   @ApiProperty({ minimum: 0, maximum: 359 })
@@ -107,6 +160,42 @@ export class SaveLayoutDto {
   @ArrayUnique()
   @IsUUID(undefined, { each: true })
   deletedIds!: string[];
+
+  @ApiProperty({
+    type: [LayoutFixtureInputDto],
+    description: 'Svi elementi zone; izostavljeni se brišu',
+  })
+  @IsArray()
+  @ArrayMaxSize(MAX_FIXTURES)
+  @ValidateNested({ each: true })
+  @Type(() => LayoutFixtureInputDto)
+  fixtures!: LayoutFixtureInputDto[];
+}
+
+export class LayoutFixtureDto {
+  @ApiProperty({ format: 'uuid' })
+  id!: string;
+
+  @ApiProperty({ enum: FixtureType, enumName: 'FixtureType' })
+  type!: FixtureType;
+
+  @ApiProperty()
+  label!: string;
+
+  @ApiProperty()
+  x!: number;
+
+  @ApiProperty()
+  y!: number;
+
+  @ApiProperty()
+  width!: number;
+
+  @ApiProperty()
+  height!: number;
+
+  @ApiProperty()
+  rotation!: number;
 }
 
 export class LayoutTableDto {
@@ -150,4 +239,7 @@ export class LayoutZoneDto {
 
   @ApiProperty({ type: [LayoutTableDto] })
   tables!: LayoutTableDto[];
+
+  @ApiProperty({ type: [LayoutFixtureDto] })
+  fixtures!: LayoutFixtureDto[];
 }

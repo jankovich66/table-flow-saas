@@ -61,6 +61,7 @@ import { TableActions } from './table-actions';
             </div>
             <app-floor-map
               [tables]="store.tables()"
+              [fixtures]="store.fixtures()"
               [zoneName]="zoneName()"
               [partySize]="1"
               [mineId]="store.selectedTable()?.id ?? null"

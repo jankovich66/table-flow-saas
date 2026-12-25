@@ -7,13 +7,47 @@ const WINDOW_MS = CURRENT_WINDOW_MINUTES * 60_000;
 export const STATUS_LABEL: Record<ReservationStatus, string> = {
   HELD: 'Čeka potvrdu',
   CONFIRMED: 'Rezervisano',
+  SEATED: 'Gost je za stolom',
   WALK_IN: 'Walk-in',
   CANCELLED: 'Otkazano',
   COMPLETED: 'Završeno',
+  NO_SHOW: 'Nije se pojavio',
 };
 
-export function isOpen({ status }: StaffReservation): boolean {
-  return status === 'HELD' || status === 'CONFIRMED' || status === 'WALK_IN';
+export function isOpen(reservation: StaffReservation): boolean {
+  const { status } = reservation;
+  return status === 'HELD' || status === 'CONFIRMED' || isSeated(reservation);
+}
+
+/** Gost je za stolom. */
+export function isSeated({ status }: StaffReservation): boolean {
+  return status === 'SEATED' || status === 'WALK_IN';
+}
+
+const MAX_STAY_MS = 8 * 60 * 60_000;
+
+/** Isto pravilo kao na serveru: razlog zbog koga produženje nije moguće. */
+export function extensionBlockedBy(
+  reservation: StaffReservation,
+  following: StaffReservation | null,
+  minutes: number,
+  now: number,
+): 'reservation' | 'limit' | null {
+  const end = Math.max(Date.parse(reservation.endTime), now) + minutes * 60_000;
+  if (following && Date.parse(following.startTime) < end) return 'reservation';
+  return end > Date.parse(reservation.startTime) + MAX_STAY_MS ? 'limit' : null;
+}
+
+/** Prva rezervacija istog stola posle date. */
+export function followingFor(
+  reservations: StaffReservation[],
+  { id, tableId, endTime }: StaffReservation,
+): StaffReservation | null {
+  return (
+    openFor(reservations, tableId).find(
+      (r) => r.id !== id && Date.parse(r.startTime) >= Date.parse(endTime),
+    ) ?? null
+  );
 }
 
 export function guestLabel({ guestName, status }: StaffReservation): string {

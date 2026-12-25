@@ -13,7 +13,16 @@
       <h1 class="mt-6 text-3xl font-extrabold text-white">Restoran ne postoji</h1>
       <p class="mt-2 text-slate-400">Proveri adresu ili izaberi restoran sa liste.</p>
     } @else {
-      <header class="mt-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+      @if (floor.restaurant(); as restaurant) {
+        <app-restaurant-image
+          class="mt-4 h-32 rounded-2xl sm:h-48"
+          [name]="restaurant.name"
+          [imageUrl]="restaurant.imageUrl"
+        />
+      } @else {
+        <div class="mt-4 h-32 animate-pulse rounded-2xl bg-slate-900 sm:h-48"></div>
+      }
+      <header class="mt-5 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
         <div class="min-h-16">
           @if (floor.restaurant(); as restaurant) {
             <h1 class="text-3xl font-extrabold tracking-tight text-white">{{ restaurant.name }}</h1>
@@ -62,6 +71,7 @@
           </div>
           <app-floor-map
             [tables]="floor.tables()"
+            [fixtures]="floor.fixtures()"
             [zoneName]="zoneName()"
             [partySize]="floor.partySize()"
             [mineId]="booking.tableId()"

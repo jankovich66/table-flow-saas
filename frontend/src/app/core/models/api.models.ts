@@ -2,7 +2,9 @@
 
 export type TableShape = 'ROUND' | 'RECTANGLE';
 export type TableStatus = 'FREE' | 'HELD' | 'RESERVED' | 'OCCUPIED';
-export type ReservationStatus = 'HELD' | 'CONFIRMED' | 'WALK_IN' | 'CANCELLED' | 'COMPLETED';
+export type FixtureType = 'BAR' | 'ENTRANCE' | 'WALL' | 'RESTROOM';
+export type ReservationStatus =
+  'HELD' | 'CONFIRMED' | 'SEATED' | 'WALK_IN' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW';
 
 export interface Restaurant {
   id: string;
@@ -43,6 +45,7 @@ export interface RestaurantAvailability {
   endTime: string;
   zones: FloorZone[];
   tables: TableAvailability[];
+  fixtures: FloorFixture[];
 }
 
 export interface Reservation {
@@ -81,7 +84,16 @@ export interface TableStatusChangedEvent {
   endTime: string;
   occupiedUntil: string | null;
   expiresAt: string | null;
-  reason: 'HOLD' | 'CONFIRM' | 'WALK_IN' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
+  reason:
+    | 'HOLD'
+    | 'CONFIRM'
+    | 'WALK_IN'
+    | 'SEATED'
+    | 'EXTENDED'
+    | 'COMPLETED'
+    | 'NO_SHOW'
+    | 'CANCELLED'
+    | 'EXPIRED';
 }
 
 export type RoomAck = { ok: true; restaurantId: string } | { ok: false; error: string };
@@ -129,20 +141,67 @@ export interface LayoutTable {
   rotation: number;
 }
 
+export interface LayoutFixture {
+  id: string;
+  type: FixtureType;
+  /** Prazno ako element nema natpis. */
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+}
+
+export interface FloorFixture extends LayoutFixture {
+  zoneId: string;
+}
+
 export interface LayoutZone {
   id: string;
   name: string;
   layoutVersion: number;
   tables: LayoutTable[];
+  fixtures: LayoutFixture[];
 }
 
 export interface SaveLayoutRequest {
   version: number;
   tables: (Omit<LayoutTable, 'id'> & { id?: string })[];
   deletedIds: string[];
+  /** Svi elementi zone; izostavljeni se brišu. */
+  fixtures: (Omit<LayoutFixture, 'id'> & { id?: string })[];
 }
 
 export interface FloorLayoutUpdatedEvent {
   restaurantId: string;
   zoneId: string;
+}
+
+export interface NewAccount {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export interface RegisterRestaurantRequest {
+  owner: NewAccount;
+  restaurant: {
+    name: string;
+    city: string;
+    address: string;
+    description: string;
+    openingTime: string;
+    closingTime: string;
+    imageUrl: string;
+  };
+}
+
+export interface StaffMember {
+  id: string;
+  name: string;
+  email: string;
+  role: 'ADMIN' | 'STAFF';
+  createdAt: string;
+  deactivatedAt: string | null;
 }

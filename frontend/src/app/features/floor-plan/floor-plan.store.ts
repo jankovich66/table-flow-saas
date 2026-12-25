@@ -71,6 +71,9 @@ export class FloorPlanStore {
   readonly tables = computed(() =>
     (this.availability()?.tables ?? []).filter((t) => t.zoneId === this.activeZoneId()),
   );
+  readonly fixtures = computed(() =>
+    (this.availability()?.fixtures ?? []).filter((f) => f.zoneId === this.activeZoneId()),
+  );
   readonly outsideOpeningHours = computed(() => {
     const restaurant = this.restaurant();
     return (

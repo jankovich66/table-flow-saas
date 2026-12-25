@@ -38,7 +38,9 @@ export class AdminGuard extends StaffGuard {
     await super.canActivate(context);
     const { staff } = context.switchToHttp().getRequest<StaffRequest>();
     if (staff?.role !== UserRole.ADMIN) {
-      throw new ForbiddenException('Samo administrator može da menja raspored');
+      throw new ForbiddenException(
+        'Ova radnja je dozvoljena samo administratoru',
+      );
     }
     return true;
   }

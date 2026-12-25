@@ -39,7 +39,15 @@ export class ReservationsApi {
   }
 
   /** Samo za osoblje. */
-  setStatus(id: string, status: 'COMPLETED' | 'CANCELLED'): Observable<Reservation> {
+  setStatus(
+    id: string,
+    status: 'SEATED' | 'NO_SHOW' | 'COMPLETED' | 'CANCELLED',
+  ): Observable<Reservation> {
     return this.http.patch<Reservation>(`${this.url}/${id}/status`, { status });
+  }
+
+  /** Samo za osoblje. */
+  extend(id: string, minutes: 30 | 60): Observable<Reservation> {
+    return this.http.post<Reservation>(`${this.url}/${id}/extend`, { minutes });
   }
 }

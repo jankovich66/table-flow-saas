@@ -36,6 +36,8 @@ export class RestaurantsService {
   findAll({ city, search }: ListRestaurantsQueryDto): Promise<RestaurantDto[]> {
     return this.prisma.restaurant.findMany({
       where: {
+        // Nov restoran je vidljiv gostima tek kada ima šta da se rezerviše.
+        tables: { some: { archivedAt: null } },
         ...(city && { city: { equals: city, mode: 'insensitive' } }),
         ...(search && {
           OR: [
@@ -67,11 +69,15 @@ export class RestaurantsService {
       startTime,
       query.durationMinutes ?? DEFAULT_DURATION_MINUTES,
     );
-    const [zones, tables] = await Promise.all([
+    const [zones, fixtures, tables] = await Promise.all([
       this.prisma.floorZone.findMany({
         where: { restaurantId: restaurant.id, archivedAt: null },
         select: { id: true, name: true },
         orderBy: { name: 'asc' },
+      }),
+      this.prisma.floorFixture.findMany({
+        where: { zone: { restaurantId: restaurant.id, archivedAt: null } },
+        orderBy: { id: 'asc' },
       }),
       this.prisma.restaurantTable.findMany({
         where: { restaurantId: restaurant.id, archivedAt: null },
@@ -109,6 +115,7 @@ export class RestaurantsService {
       startTime,
       endTime,
       zones,
+      fixtures,
       tables: tables.map(({ reservations, ...table }) => ({
         ...table,
         ...computeTableState(reservations, { startTime, endTime }),

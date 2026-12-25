@@ -3,6 +3,8 @@ import { IsIn } from 'class-validator';
 import { ReservationStatus } from '../../generated/prisma/enums';
 
 const TARGET_STATUSES = [
+  ReservationStatus.SEATED,
+  ReservationStatus.NO_SHOW,
   ReservationStatus.COMPLETED,
   ReservationStatus.CANCELLED,
 ] as const;

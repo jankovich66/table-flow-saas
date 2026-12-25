@@ -170,7 +170,7 @@ describe('Rezervacije (e2e)', () => {
   }
 
   describe('srećan put', () => {
-    it('hold -> confirm -> completed menja status stola', async () => {
+    it('hold -> confirm -> cancelled menja status stola', async () => {
       expect((await tableState()).status).toBe('FREE');
 
       const held = await createHold();
@@ -192,11 +192,14 @@ describe('Rezervacije (e2e)', () => {
       });
       expect((await tableState()).status).toBe('RESERVED');
 
-      await http()
-        .patch(`/reservations/${held.id}/status`)
-        .set(auth)
-        .send({ status: 'COMPLETED' })
-        .expect(200);
+      const patch = (status: string) =>
+        http()
+          .patch(`/reservations/${held.id}/status`)
+          .set(auth)
+          .send({ status });
+      // Gost koji nije stigao ne može da završi boravak.
+      await patch('COMPLETED').expect(409);
+      await patch('CANCELLED').expect(200);
       expect((await tableState()).status).toBe('FREE');
     });
 

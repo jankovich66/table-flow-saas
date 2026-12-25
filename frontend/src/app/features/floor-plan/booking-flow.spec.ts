@@ -33,6 +33,7 @@ const availability: RestaurantAvailability = {
   startTime: START,
   endTime: END,
   zones: [{ id: 'z1', name: 'Glavna sala' }],
+  fixtures: [],
   tables: [
     {
       id: 't1',

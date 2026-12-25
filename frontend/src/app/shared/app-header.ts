@@ -9,7 +9,7 @@ import { AuthStore } from '../core/auth/auth.store';
     <header class="border-b border-slate-800">
       <nav
         aria-label="Glavna navigacija"
-        class="flex h-14 items-center justify-between gap-3 px-4 whitespace-nowrap sm:px-6"
+        class="flex min-h-14 flex-wrap items-center justify-between gap-x-3 px-4 whitespace-nowrap sm:px-6"
       >
         <a routerLink="/" class="font-extrabold tracking-tight text-white sm:text-lg">Table Flow</a>
         <div class="flex items-center gap-3 text-sm font-semibold sm:gap-5">
@@ -18,6 +18,7 @@ import { AuthStore } from '../core/auth/auth.store';
               <a routerLink="/admin/floor-editor" class="py-2 text-slate-200 hover:text-white"
                 >Uredi salu</a
               >
+              <a routerLink="/admin/staff" class="py-2 text-slate-200 hover:text-white">Tim</a>
             }
             <a routerLink="/staff/dashboard" class="py-2 text-slate-200 hover:text-white"
               >Konobar panel</a
@@ -26,6 +27,9 @@ import { AuthStore } from '../core/auth/auth.store';
               Odjavi se
             </button>
           } @else {
+            <a routerLink="/register" class="py-2 text-slate-300 hover:text-white"
+              >Otvori restoran</a
+            >
             <a routerLink="/login" class="py-2 text-slate-300 hover:text-white"
               >Prijava za osoblje</a
             >
@@ -42,7 +46,8 @@ export class AppHeader {
 
   protected async logout(): Promise<void> {
     // Prvo odlazak: korisnik može da ostane zbog nesačuvanih izmena.
-    const left = await this.router.navigate(['/']);
-    if (left !== false) this.auth.logout();
+    // Na početnoj nema odlaska, a router to prijavljuje kao neuspeh.
+    const left = this.router.url === '/' || (await this.router.navigate(['/']));
+    if (left) this.auth.logout();
   }
 }

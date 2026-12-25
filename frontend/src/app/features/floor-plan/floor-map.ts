@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { TableAvailability } from '../../core/models/api.models';
+import { FloorFixture, TableAvailability } from '../../core/models/api.models';
+import { FixtureShape } from './fixture-shape';
 import { TableShapeComponent } from './table-shape';
 
 @Component({
   selector: 'app-floor-map',
-  imports: [TableShapeComponent],
+  imports: [FixtureShape, TableShapeComponent],
   template: `
     <div class="overflow-x-auto rounded-2xl border border-slate-800 bg-slate-900">
       <!-- Na telefonu mapa zadržava čitljivu veličinu i pomera se u stranu. -->
@@ -21,6 +22,9 @@ import { TableShapeComponent } from './table-shape';
           </pattern>
         </defs>
         <rect width="800" height="500" fill="url(#floor-tiles)" />
+        @for (fixture of fixtures(); track fixture.id) {
+          <g app-fixture-shape [fixture]="fixture"></g>
+        }
         @for (table of tables(); track table.id) {
           <g
             app-table-shape
@@ -39,6 +43,7 @@ import { TableShapeComponent } from './table-shape';
 })
 export class FloorMap {
   readonly tables = input.required<TableAvailability[]>();
+  readonly fixtures = input.required<FloorFixture[]>();
   readonly zoneName = input.required<string>();
   readonly partySize = input.required<number>();
   readonly mineId = input.required<string | null>();

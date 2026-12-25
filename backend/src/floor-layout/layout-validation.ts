@@ -1,9 +1,39 @@
 import { BadRequestException } from '@nestjs/common';
-import { LayoutTableInputDto } from './dto/floor-layout.dto';
-import { fitsChairs, isInsideCanvas, tablesOverlap } from './layout-geometry';
+import { LayoutTableInputDto, SaveLayoutDto } from './dto/floor-layout.dto';
+import {
+  fitsChairs,
+  isFixtureInsideCanvas,
+  isInsideCanvas,
+  tableHitsFixture,
+  tablesOverlap,
+} from './layout-geometry';
 
 /** Proverava raspored jedne zone nezavisno od baze. */
-export function assertValidLayout(tables: LayoutTableInputDto[]): void {
+export function assertValidLayout({
+  tables,
+  fixtures,
+}: Pick<SaveLayoutDto, 'tables' | 'fixtures'>): void {
+  assertValidTables(tables);
+
+  const ids = fixtures.flatMap((f) => f.id ?? []);
+  if (new Set(ids).size !== ids.length) {
+    throw new BadRequestException('Isti element je poslat više puta');
+  }
+  if (!fixtures.every(isFixtureInsideCanvas)) {
+    throw new BadRequestException('Element izlazi van plana sale');
+  }
+  const blocked = tables.filter((t) =>
+    fixtures.some((f) => tableHitsFixture(t, f)),
+  );
+  if (blocked.length > 0) {
+    fail(
+      'Sto stoji na elementu sale',
+      blocked.map((t) => t.tableNumber),
+    );
+  }
+}
+
+function assertValidTables(tables: LayoutTableInputDto[]): void {
   const numbers = tables.map((t) => t.tableNumber);
   const duplicates = numbers.filter((n, i) => numbers.indexOf(n) !== i);
   if (duplicates.length > 0) {
