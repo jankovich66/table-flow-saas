@@ -4,6 +4,6 @@ import { TableStatusNotifier } from './table-status-notifier.service';
 
 @Module({
   providers: [RealtimeGateway, TableStatusNotifier],
-  exports: [TableStatusNotifier],
+  exports: [RealtimeGateway, TableStatusNotifier],
 })
 export class RealtimeModule {}

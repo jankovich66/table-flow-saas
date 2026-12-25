@@ -46,7 +46,7 @@ const DETAIL: Record<TableStatus, string> = {
         [attr.width]="table().width"
         [attr.height]="table().height"
         [attr.rx]="table().shape === 'ROUND' ? table().width / 2 : 12"
-        [attr.stroke-width]="mine() ? 5 : 2"
+        [attr.stroke-width]="mine() || invalid() ? 5 : 2"
         [class]="'surface transition-all duration-300 ' + surfaceClass()"
       />
     </svg:g>
@@ -101,6 +101,8 @@ export class TableShapeComponent {
   readonly interactive = input(true);
   /** Osoblje može da izabere i zauzet sto. */
   readonly staffMode = input(false);
+  /** Editor: sto se preklapa ili izlazi sa platna. */
+  readonly invalid = input(false);
   readonly picked = output<TableAvailability>();
 
   protected readonly chairWidth = CHAIR_WIDTH;
@@ -123,7 +125,9 @@ export class TableShapeComponent {
       (this.staffMode() || (!this.tooSmall() && this.table().status === 'FREE')),
   );
 
-  protected readonly surfaceClass = computed(() => SURFACE[this.table().status]);
+  protected readonly surfaceClass = computed(() =>
+    this.invalid() ? 'fill-rose-950 stroke-rose-500' : SURFACE[this.table().status],
+  );
   protected readonly chairClass = computed(() => CHAIR[this.table().status]);
   protected readonly detailClass = computed(() => DETAIL[this.table().status]);
 

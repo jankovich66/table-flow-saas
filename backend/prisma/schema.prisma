@@ -1,7 +1,8 @@
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
-  moduleFormat = "cjs"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  moduleFormat    = "cjs"
+  previewFeatures = ["partialIndexes"]
 }
 
 // URL baze se podešava u prisma.config.ts
@@ -71,7 +72,12 @@ model FloorZone {
   restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   tables       RestaurantTable[]
 
-  @@unique([restaurantId, name])
+  /// Raste pri svakoj izmeni rasporeda; štiti od gaženja tuđih izmena
+  layoutVersion Int       @default(1)
+  /// Arhivirana zona se ne prikazuje, ali čuva istoriju svojih stolova
+  archivedAt    DateTime? @db.Timestamptz(3)
+
+  @@unique([restaurantId, name], where: { archivedAt: null })
 }
 
 /// x/y je gornji levi ugao stola na platnu zone (800x500).
@@ -92,7 +98,10 @@ model RestaurantTable {
   restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   reservations Reservation[]
 
-  @@unique([restaurantId, tableNumber])
+  /// Arhiviran sto se ne prikazuje, ali čuva istoriju rezervacija
+  archivedAt DateTime? @db.Timestamptz(3)
+
+  @@unique([restaurantId, tableNumber], where: { archivedAt: null })
   @@index([zoneId])
 }
 

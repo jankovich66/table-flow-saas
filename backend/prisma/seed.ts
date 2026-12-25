@@ -381,11 +381,16 @@ async function seed(prisma: PrismaClient): Promise<void> {
         const tableIds = new Map<number, string>();
         for (const zoneSeed of zones) {
           const zoneKey = { restaurantId: restaurant.id, name: zoneSeed.name };
-          const zone = await tx.floorZone.upsert({
-            where: { restaurantId_name: zoneKey },
-            create: zoneKey,
-            update: {},
+          const existingZone = await tx.floorZone.findFirst({
+            where: { ...zoneKey, archivedAt: null },
           });
+          // Nova verzija: otvoren editor ne sme da pregazi vraćen raspored.
+          const zone = existingZone
+            ? await tx.floorZone.update({
+                where: { id: existingZone.id },
+                data: { layoutVersion: { increment: 1 } },
+              })
+            : await tx.floorZone.create({ data: zoneKey });
 
           for (const tableSeed of zoneSeed.tables) {
             const data = {
@@ -393,16 +398,19 @@ async function seed(prisma: PrismaClient): Promise<void> {
               zoneId: zone.id,
               restaurantId: restaurant.id,
             };
-            const table = await tx.restaurantTable.upsert({
+            const existingTable = await tx.restaurantTable.findFirst({
               where: {
-                restaurantId_tableNumber: {
-                  restaurantId: restaurant.id,
-                  tableNumber: tableSeed.tableNumber,
-                },
+                restaurantId: restaurant.id,
+                tableNumber: tableSeed.tableNumber,
+                archivedAt: null,
               },
-              create: data,
-              update: data,
             });
+            const table = existingTable
+              ? await tx.restaurantTable.update({
+                  where: { id: existingTable.id },
+                  data,
+                })
+              : await tx.restaurantTable.create({ data });
             tableIds.set(table.tableNumber, table.id);
           }
         }

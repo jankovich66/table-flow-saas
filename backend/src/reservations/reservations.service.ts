@@ -203,6 +203,7 @@ export class ReservationsService {
             SELECT "capacity" FROM "RestaurantTable"
             WHERE "id" = ${tableId}::uuid
               AND "restaurantId" = ${restaurantId}::uuid
+              AND "archivedAt" IS NULL
             FOR UPDATE`;
           if (!table) {
             throw new NotFoundException('Sto ne postoji u ovom restoranu');

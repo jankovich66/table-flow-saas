@@ -69,12 +69,12 @@ export class RestaurantsService {
     );
     const [zones, tables] = await Promise.all([
       this.prisma.floorZone.findMany({
-        where: { restaurantId: restaurant.id },
+        where: { restaurantId: restaurant.id, archivedAt: null },
         select: { id: true, name: true },
         orderBy: { name: 'asc' },
       }),
       this.prisma.restaurantTable.findMany({
-        where: { restaurantId: restaurant.id },
+        where: { restaurantId: restaurant.id, archivedAt: null },
         orderBy: { tableNumber: 'asc' },
         select: {
           id: true,

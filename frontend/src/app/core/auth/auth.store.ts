@@ -13,6 +13,7 @@ export class AuthStore {
   private readonly session = signal<LoginResponse | null>(readSession());
 
   readonly user = computed(() => this.session()?.user ?? null);
+  readonly isAdmin = computed(() => this.user()?.role === 'ADMIN');
   readonly token = computed(() => this.session()?.accessToken ?? null);
 
   login(email: string, password: string): Observable<StaffUser> {

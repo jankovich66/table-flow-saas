@@ -2,16 +2,20 @@ import { Injectable, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { io, Socket } from 'socket.io-client';
 import { environment } from '../../../environments/environment';
-import { RoomAck, TableStatusChangedEvent } from '../models/api.models';
+import { FloorLayoutUpdatedEvent, RoomAck, TableStatusChangedEvent } from '../models/api.models';
 
 export type ConnectionStatus = 'connecting' | 'online' | 'offline';
 
 export type RealtimeMessage =
   /** Ulazak u sobu, i posle svakog ponovnog povezivanja. */
-  { type: 'joined' } | { type: 'changed'; event: TableStatusChangedEvent };
+  | { type: 'joined' }
+  | { type: 'changed'; event: TableStatusChangedEvent }
+  /** Stolovi ili zone su promenjeni i treba ih ponovo učitati. */
+  | { type: 'layout' };
 
 interface ServerEvents {
   tableStatusChanged: (event: TableStatusChangedEvent) => void;
+  floorLayoutUpdated: (event: FloorLayoutUpdatedEvent) => void;
 }
 
 interface ClientEvents {
@@ -38,6 +42,8 @@ export class RealtimeService {
       socket.on('disconnect', () => this.connection.set('offline'));
       socket.on('connect_error', () => this.connection.set('offline'));
       socket.on('tableStatusChanged', (event) => subscriber.next({ type: 'changed', event }));
+
+      socket.on('floorLayoutUpdated', () => subscriber.next({ type: 'layout' }));
 
       return () => {
         socket.removeAllListeners();

@@ -9,11 +9,16 @@ import { AuthStore } from '../core/auth/auth.store';
     <header class="border-b border-slate-800">
       <nav
         aria-label="Glavna navigacija"
-        class="flex h-14 items-center justify-between gap-4 px-4 sm:px-6"
+        class="flex h-14 items-center justify-between gap-3 px-4 whitespace-nowrap sm:px-6"
       >
-        <a routerLink="/" class="text-lg font-extrabold tracking-tight text-white">Table Flow</a>
-        <div class="flex items-center gap-5 text-sm font-semibold">
+        <a routerLink="/" class="font-extrabold tracking-tight text-white sm:text-lg">Table Flow</a>
+        <div class="flex items-center gap-3 text-sm font-semibold sm:gap-5">
           @if (auth.user()) {
+            @if (auth.isAdmin()) {
+              <a routerLink="/admin/floor-editor" class="py-2 text-slate-200 hover:text-white"
+                >Uredi salu</a
+              >
+            }
             <a routerLink="/staff/dashboard" class="py-2 text-slate-200 hover:text-white"
               >Konobar panel</a
             >
@@ -35,8 +40,9 @@ export class AppHeader {
   protected readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
 
-  protected logout(): void {
-    this.auth.logout();
-    void this.router.navigate(['/']);
+  protected async logout(): Promise<void> {
+    // Prvo odlazak: korisnik može da ostane zbog nesačuvanih izmena.
+    const left = await this.router.navigate(['/']);
+    if (left !== false) this.auth.logout();
   }
 }

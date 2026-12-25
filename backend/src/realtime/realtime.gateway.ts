@@ -10,6 +10,10 @@ import type { Server, Socket } from 'socket.io';
 import { corsOrigins } from '../common/cors';
 import { PrismaService } from '../prisma/prisma.service';
 import {
+  FLOOR_LAYOUT_UPDATED,
+  FloorLayoutUpdatedEvent,
+} from './floor-layout-updated.event';
+import {
   TABLE_STATUS_CHANGED,
   TableStatusChangedEvent,
 } from './table-status-changed.event';
@@ -52,6 +56,12 @@ export class RealtimeGateway {
     this.server
       .to(roomName(event.restaurantId))
       .emit(TABLE_STATUS_CHANGED, event);
+  }
+
+  emitFloorLayoutUpdated(event: FloorLayoutUpdatedEvent): void {
+    this.server
+      .to(roomName(event.restaurantId))
+      .emit(FLOOR_LAYOUT_UPDATED, event);
   }
 
   private async resolveRestaurant(payload: unknown): Promise<RoomAck> {

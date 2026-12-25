@@ -2,10 +2,12 @@ import {
   CanActivate,
   createParamDecorator,
   ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { UserRole } from '../generated/prisma/enums';
 import { AuthService } from './auth.service';
 import type { StaffUserDto } from './dto/auth.dto';
 
@@ -25,6 +27,19 @@ export class StaffGuard implements CanActivate {
       throw new UnauthorizedException('Potrebna je prijava');
     }
     request.staff = await this.auth.authenticate(token);
+    return true;
+  }
+}
+
+/** Propušta samo ADMIN korisnika; ostalo osoblje dobija 403. */
+@Injectable()
+export class AdminGuard extends StaffGuard {
+  override async canActivate(context: ExecutionContext): Promise<boolean> {
+    await super.canActivate(context);
+    const { staff } = context.switchToHttp().getRequest<StaffRequest>();
+    if (staff?.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('Samo administrator može da menja raspored');
+    }
     return true;
   }
 }

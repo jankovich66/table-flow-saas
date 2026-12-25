@@ -116,3 +116,33 @@ export interface WalkInRequest {
   guestCount: number;
   durationMinutes: number;
 }
+
+export interface LayoutTable {
+  id: string;
+  tableNumber: number;
+  capacity: number;
+  shape: TableShape;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+}
+
+export interface LayoutZone {
+  id: string;
+  name: string;
+  layoutVersion: number;
+  tables: LayoutTable[];
+}
+
+export interface SaveLayoutRequest {
+  version: number;
+  tables: (Omit<LayoutTable, 'id'> & { id?: string })[];
+  deletedIds: string[];
+}
+
+export interface FloorLayoutUpdatedEvent {
+  restaurantId: string;
+  zoneId: string;
+}

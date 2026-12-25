@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
-import { guestGuard, staffGuard } from './core/auth/staff.guard';
+import { unsavedChangesGuard } from './core/unsaved-changes.guard';
+import { adminGuard, guestGuard, staffGuard } from './core/auth/staff.guard';
 
 export const routes: Routes = [
   {
@@ -26,6 +27,14 @@ export const routes: Routes = [
     canActivate: [staffGuard],
     loadComponent: () =>
       import('./features/staff-dashboard/staff-dashboard.page').then((m) => m.StaffDashboardPage),
+  },
+  {
+    path: 'admin/floor-editor',
+    title: 'Uređivanje sale | Table Flow',
+    canActivate: [adminGuard],
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () =>
+      import('./features/floor-editor/floor-editor.page').then((m) => m.FloorEditorPage),
   },
   { path: '**', redirectTo: '' },
 ];

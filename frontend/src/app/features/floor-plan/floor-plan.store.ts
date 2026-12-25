@@ -166,9 +166,9 @@ export class FloorPlanStore {
       .watch(restaurantId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((message) => {
-        // Posle (ponovnog) ulaska u sobu nadoknađuje se sve što je propušteno.
-        if (message.type === 'joined') this.refresh();
-        else this.applyEvent(message.event);
+        // Učitava se novi raspored, a posle (ponovnog) ulaska u sobu nadoknađuje se sve što je propušteno.
+        if (message.type === 'changed') this.applyEvent(message.event);
+        else this.refresh();
       });
   }
 }

@@ -4,7 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AuthController } from './auth.controller';
 import { AuthService, SESSION_HOURS } from './auth.service';
-import { StaffGuard } from './staff.guard';
+import { AdminGuard, StaffGuard } from './staff.guard';
 
 const MIN_SECRET_LENGTH = 32;
 
@@ -34,7 +34,7 @@ function jwtSecret(): string {
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, StaffGuard],
-  exports: [AuthService, StaffGuard],
+  providers: [AuthService, StaffGuard, AdminGuard],
+  exports: [AuthService, StaffGuard, AdminGuard],
 })
 export class AuthModule {}
