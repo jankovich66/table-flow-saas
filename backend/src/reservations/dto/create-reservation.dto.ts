@@ -13,7 +13,6 @@ import {
 } from 'class-validator';
 import { IsInstant } from '../../common/is-instant.decorator';
 import {
-  DEFAULT_DURATION_MINUTES,
   MAX_DURATION_MINUTES,
   MIN_DURATION_MINUTES,
 } from '../reservation-rules';
@@ -38,7 +37,7 @@ class TableRequestDto {
   guestCount!: number;
 
   @ApiPropertyOptional({
-    default: DEFAULT_DURATION_MINUTES,
+    description: 'Bez vrednosti važi podrazumevano trajanje restorana',
     minimum: MIN_DURATION_MINUTES,
     maximum: MAX_DURATION_MINUTES,
   })

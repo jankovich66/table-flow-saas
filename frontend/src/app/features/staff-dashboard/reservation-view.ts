@@ -30,11 +30,13 @@ const MAX_STAY_MS = 8 * 60 * 60_000;
 export function extensionBlockedBy(
   reservation: StaffReservation,
   following: StaffReservation | null,
+  closesAt: string | null,
   minutes: number,
   now: number,
-): 'reservation' | 'limit' | null {
+): 'reservation' | 'closing' | 'limit' | null {
   const end = Math.max(Date.parse(reservation.endTime), now) + minutes * 60_000;
   if (following && Date.parse(following.startTime) < end) return 'reservation';
+  if (closesAt && Date.parse(closesAt) < end) return 'closing';
   return end > Date.parse(reservation.startTime) + MAX_STAY_MS ? 'limit' : null;
 }
 

@@ -10,6 +10,8 @@ const base: Restaurant = {
   city: 'Niš',
   openingTime: '09:00',
   closingTime: '23:00',
+  lastSeatingTime: null,
+  defaultReservationDurationMinutes: 120,
   imageUrl: null,
 };
 const list = [base, { ...base, id: '2', name: 'Bistro', city: 'Beograd' }];

@@ -5,7 +5,6 @@ import { ReservationExpiryService } from '../reservations/reservation-expiry.ser
 import {
   addMinutes,
   BLOCKING_STATUSES,
-  DEFAULT_DURATION_MINUTES,
 } from '../reservations/reservation-rules';
 import { computeTableState } from '../reservations/table-status';
 import {
@@ -23,6 +22,8 @@ const RESTAURANT_FIELDS = {
   city: true,
   openingTime: true,
   closingTime: true,
+  lastSeatingTime: true,
+  defaultReservationDurationMinutes: true,
   imageUrl: true,
 } as const;
 
@@ -67,7 +68,7 @@ export class RestaurantsService {
     const startTime = new Date(query.dateTime);
     const endTime = addMinutes(
       startTime,
-      query.durationMinutes ?? DEFAULT_DURATION_MINUTES,
+      query.durationMinutes ?? restaurant.defaultReservationDurationMinutes,
     );
     const [zones, fixtures, tables] = await Promise.all([
       this.prisma.floorZone.findMany({

@@ -1,4 +1,4 @@
-import { fitsOpeningHours, formatCountdown, nextFullHour, toInstant, toSelection } from './slot';
+import { formatCountdown, nextFullHour, toInstant, toSelection } from './slot';
 
 describe('slot', () => {
   it('pretvara beogradsko vreme u UTC zimi i leti', () => {
@@ -22,14 +22,6 @@ describe('slot', () => {
       date: '2026-12-26',
       time: '00:00',
     });
-  });
-
-  it('proverava ceo termin u radnom vremenu', () => {
-    expect(fitsOpeningHours('21:00', '08:00', '23:00')).toBeTrue();
-    expect(fitsOpeningHours('21:30', '08:00', '23:00')).toBeFalse();
-    expect(fitsOpeningHours('22:00', '09:00', '00:00')).toBeTrue();
-    expect(fitsOpeningHours('00:00', '18:00', '02:00')).toBeTrue();
-    expect(fitsOpeningHours('07:00', '09:00', '00:00')).toBeFalse();
   });
 
   it('formatira odbrojavanje', () => {

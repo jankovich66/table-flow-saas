@@ -13,14 +13,15 @@ export class RestaurantsApi {
     return this.http.get<Restaurant[]>(this.url);
   }
 
+  /** Bez trajanja važi podrazumevano trajanje rezervacije tog restorana. */
   availability(
     slug: string,
     dateTime: string,
-    durationMinutes: number,
+    durationMinutes?: number,
   ): Observable<RestaurantAvailability> {
     return this.http.get<RestaurantAvailability>(
       `${this.url}/${encodeURIComponent(slug)}/availability`,
-      { params: { dateTime, durationMinutes } },
+      { params: { dateTime, ...(durationMinutes && { durationMinutes }) } },
     );
   }
 }

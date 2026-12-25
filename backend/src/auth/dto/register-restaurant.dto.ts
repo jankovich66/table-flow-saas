@@ -2,15 +2,23 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   IsDefined,
+  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
   IsUrl,
   Matches,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { Trim } from '../../common/transforms';
+import {
+  MAX_DURATION_MINUTES,
+  MIN_DURATION_MINUTES,
+  NEW_RESTAURANT_DURATION_MINUTES,
+} from '../../reservations/reservation-rules';
 import { NewAccountDto } from './new-account.dto';
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -58,6 +66,23 @@ export class NewRestaurantDto {
   @ApiProperty({ example: '23:00', description: 'Može biti i posle ponoći' })
   @Matches(TIME, { message: 'Kraj radnog vremena mora biti u obliku HH:mm' })
   closingTime!: string;
+
+  @ApiPropertyOptional({ example: '22:00' })
+  @EmptyAsMissing()
+  @IsOptional()
+  @Matches(TIME, { message: 'Poslednji prijem mora biti u obliku HH:mm' })
+  lastSeatingTime?: string;
+
+  @ApiPropertyOptional({
+    default: NEW_RESTAURANT_DURATION_MINUTES,
+    minimum: MIN_DURATION_MINUTES,
+    maximum: MAX_DURATION_MINUTES,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(MIN_DURATION_MINUTES)
+  @Max(MAX_DURATION_MINUTES)
+  defaultReservationDurationMinutes?: number;
 
   @ApiPropertyOptional({ format: 'uri', description: 'Samo https' })
   @EmptyAsMissing()

@@ -28,6 +28,8 @@ const availability: RestaurantAvailability = {
     city: 'Niš',
     openingTime: '09:00',
     closingTime: '23:00',
+    lastSeatingTime: null,
+    defaultReservationDurationMinutes: 120,
     imageUrl: null,
   },
   startTime: START,
@@ -120,6 +122,39 @@ describe('Plan sale i rezervacija', () => {
     booking = TestBed.inject(BookingStore);
     floor.open('test', { date: '2027-01-15', time: '19:00' });
     answerAvailability();
+  });
+
+  describe('radno vreme', () => {
+    const slot = () => `${floor.slot().date} ${floor.slot().time}`;
+
+    it('nagađan termin van radnog vremena prelazi na prvi moguć', () => {
+      floor.slot.set({ date: '2027-01-15', time: '22:00' });
+      floor.open('test');
+      answerAvailability();
+      expect(slot()).toBe('2027-01-16 09:00');
+      expect(http.expectOne(isAvailability).request.params.get('dateTime')).toBe(
+        '2027-01-16T08:00:00.000Z',
+      );
+    });
+
+    it('promena datuma zadržava vreme ili bira najbliže', () => {
+      floor.selectSlot({ time: '10:00', date: '2027-01-16' });
+      expect(slot()).toBe('2027-01-16 10:00');
+      // Danas je već 13:00.
+      floor.selectSlot({ date: '2027-01-15' });
+      expect(slot()).toBe('2027-01-15 13:00');
+      expect(floor.times()?.at(-1)).toBe('21:00');
+    });
+
+    it('termin van radnog vremena ne može da se zaključa', () => {
+      floor.slot.set({ date: '2027-01-15', time: '21:15' });
+      floor.availability.set({ ...availability, startTime: '2027-01-15T20:15:00.000Z' });
+      expect(floor.ready()).toBeTrue();
+      expect(floor.bookable()).toBeFalse();
+      booking.lock(floor.tables()[0]);
+      http.expectNone((r) => r.url.endsWith('/hold'));
+      expect(booking.active()).toBeFalse();
+    });
   });
 
   describe('događaji uživo', () => {

@@ -19,6 +19,7 @@ import { WalkInForm } from './walk-in-form';
           <app-reservation-actions
             [reservation]="reservation"
             [following]="store.followingReservation()"
+            [closesAt]="store.closesAt()"
             [busy]="store.busy()"
             (arrived)="store.checkIn(reservation)"
             (missed)="store.noShow(reservation)"
@@ -30,6 +31,7 @@ import { WalkInForm } from './walk-in-form';
           <app-walk-in-form
             [table]="table"
             [next]="store.nextReservation()"
+            [hours]="store.hours()"
             [busy]="store.busy()"
             (seated)="store.seatWalkIn(table, $event.guestCount, $event.durationMinutes)"
           />

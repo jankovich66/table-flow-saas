@@ -1,4 +1,7 @@
-const DURATIONS = [60, 90, 120];
+import { checkOpeningHours, closingAfter } from '../../core/time/opening-hours';
+import { BookingRules } from '../../core/time/slot-options';
+
+const DURATIONS = [60, 90];
 /** Najkraće trajanje koje server prihvata. */
 const MIN_MINUTES = 15;
 const MINUTE_MS = 60_000;
@@ -13,25 +16,38 @@ export interface WalkInOption {
 
 export interface WalkInOptions {
   fixed: WalkInOption[];
-  /** Trajanje tačno do sledeće rezervacije, kada ona skraćuje izbor. */
-  untilNext: WalkInOption | null;
+  /** Trajanje tačno do sledeće rezervacije ili zatvaranja, kada skraćuju izbor. */
+  untilLimit: WalkInOption | null;
+  /** Restoran sada ne prima goste. */
+  refusal: 'closed' | 'last-seating' | null;
 }
 
-export function walkInOptions(now: number, nextStart: string | null): WalkInOptions {
-  const free = nextStart
-    ? Math.floor((Date.parse(nextStart) - now - LATENCY_MS) / MINUTE_MS)
-    : Infinity;
-  const fixed = DURATIONS.map((minutes) => ({
-    minutes,
-    endsAt: new Date(now + minutes * MINUTE_MS).toISOString(),
-    available: minutes <= free,
-  }));
+export function walkInOptions(
+  now: number,
+  nextStart: string | null,
+  rules: BookingRules,
+): WalkInOptions {
+  const start = new Date(now);
+  const problem = checkOpeningHours(rules, start, start);
+  const refusal = problem === 'ends-late' ? null : problem;
+  const closesAt = closingAfter(rules, start)?.getTime() ?? Infinity;
+  const limit = Math.min(nextStart ? Date.parse(nextStart) : Infinity, closesAt);
+  const free = refusal ? 0 : Math.floor((limit - now - LATENCY_MS) / MINUTE_MS);
+  const durations = new Set([...DURATIONS, rules.defaultReservationDurationMinutes]);
+  const fixed = [...durations]
+    .sort((a, b) => a - b)
+    .map((minutes) => ({
+      minutes,
+      endsAt: new Date(now + minutes * MINUTE_MS).toISOString(),
+      available: minutes <= free,
+    }));
   const limited = fixed.some((option) => !option.available);
   return {
     fixed,
-    untilNext:
-      nextStart && limited && free >= MIN_MINUTES
-        ? { minutes: free, endsAt: nextStart, available: true }
+    refusal,
+    untilLimit:
+      limited && free >= MIN_MINUTES
+        ? { minutes: free, endsAt: new Date(limit).toISOString(), available: true }
         : null,
   };
 }

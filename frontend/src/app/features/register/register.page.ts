@@ -80,7 +80,7 @@ const REQUIRED_TEXT = [Validators.required, Validators.pattern(/\S/)];
               />
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-5">
+          <div class="grid grid-cols-2 items-end gap-5">
             <div>
               <label for="opening" class="field-label">Otvara se</label>
               <input id="opening" type="time" class="field" formControlName="openingTime" />
@@ -88,6 +88,27 @@ const REQUIRED_TEXT = [Validators.required, Validators.pattern(/\S/)];
             <div>
               <label for="closing" class="field-label">Zatvara se</label>
               <input id="closing" type="time" class="field" formControlName="closingTime" />
+            </div>
+            <div>
+              <label for="duration" class="field-label">Trajanje rezervacije</label>
+              <select
+                id="duration"
+                class="field"
+                formControlName="defaultReservationDurationMinutes"
+              >
+                @for (minutes of durations; track minutes) {
+                  <option [ngValue]="minutes">{{ minutes }} minuta</option>
+                }
+              </select>
+            </div>
+            <div>
+              <label for="last-seating" class="field-label">Poslednji prijem (nije obavezan)</label>
+              <input
+                id="last-seating"
+                type="time"
+                class="field"
+                formControlName="lastSeatingTime"
+              />
             </div>
           </div>
           <div>
@@ -145,8 +166,11 @@ export class RegisterPage {
     description: '',
     openingTime: ['09:00', Validators.required],
     closingTime: ['23:00', Validators.required],
+    defaultReservationDurationMinutes: 120,
+    lastSeatingTime: '',
     imageUrl: ['', [Validators.pattern(/^\s*(https:\/\/\S+)?\s*$/), Validators.maxLength(500)]],
   });
+  protected readonly durations = [60, 90, 120, 150, 180, 240];
   protected readonly step = signal<1 | 2>(1);
   protected readonly submitting = signal(false);
   protected readonly error = signal<string | null>(null);

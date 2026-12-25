@@ -3,7 +3,6 @@ import { errorMessage, errorStatus } from '../../core/api/api-error';
 import { ReservationsApi } from '../../core/api/reservations.api';
 import { ConfirmRequest, Reservation, TableAvailability } from '../../core/models/api.models';
 import { ClockService } from '../../core/time/clock.service';
-import { SLOT_MINUTES } from '../../core/time/slot';
 import { FloorPlanStore } from './floor-plan.store';
 
 const STORAGE_KEY = 'table-flow.hold';
@@ -74,7 +73,7 @@ export class BookingStore implements OnDestroy {
 
   lock(table: TableAvailability): void {
     const restaurant = this.floor.restaurant();
-    if (this.active() || !restaurant || !this.floor.ready()) return;
+    if (this.active() || !restaurant || !this.floor.ready() || !this.floor.bookable()) return;
 
     this.lockError.set(null);
     this.formError.set(null);
@@ -86,7 +85,6 @@ export class BookingStore implements OnDestroy {
         tableId: table.id,
         startTime: this.floor.slotStart(),
         guestCount: this.floor.partySize(),
-        durationMinutes: SLOT_MINUTES,
       })
       .subscribe({
         next: (reservation) => {

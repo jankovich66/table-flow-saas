@@ -1,6 +1,7 @@
 import { ReservationStatus } from '../generated/prisma/enums';
 
-export const DEFAULT_DURATION_MINUTES = 120;
+/** Za nov restoran koji ne navede svoje; isto kao default u bazi. */
+export const NEW_RESTAURANT_DURATION_MINUTES = 120;
 export const MIN_DURATION_MINUTES = 15;
 export const MAX_DURATION_MINUTES = 480;
 export const HOLD_MINUTES = 5;

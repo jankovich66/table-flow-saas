@@ -70,8 +70,8 @@ describe('Rezervacije (e2e)', () => {
         slug: SLUG,
         address: 'Ulica 1',
         city: 'Niš',
-        openingTime: '09:00',
-        closingTime: '23:00',
+        openingTime: '00:00',
+        closingTime: '00:00',
         zones: { create: { name: 'Glavna sala' } },
       },
       include: { zones: true },
@@ -388,8 +388,8 @@ describe('Rezervacije (e2e)', () => {
           slug: 'drugi',
           address: 'Ulica 2',
           city: 'Beograd',
-          openingTime: '09:00',
-          closingTime: '23:00',
+          openingTime: '00:00',
+          closingTime: '00:00',
         },
       });
       const bySlug = await listen({ slug: SLUG });

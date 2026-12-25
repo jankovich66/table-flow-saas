@@ -20,15 +20,22 @@ import { SlotSelection, toSelection } from '../../core/time/slot';
       </div>
       <div>
         <label for="slot-time" class="field-label">Vreme</label>
-        <input
+        <select
           #time
           id="slot-time"
-          type="time"
-          class="field"
-          [value]="slot().time"
-          [disabled]="disabled()"
-          (change)="changeTime(time)"
-        />
+          class="field tabular-nums"
+          [disabled]="disabled() || !times()?.length"
+          (change)="slotChange.emit({ time: time.value })"
+        >
+          @if (!times()?.includes(slot().time)) {
+            <option [value]="slot().time" selected disabled>
+              {{ times()?.length === 0 && !disabled() ? 'Nema' : slot().time }}
+            </option>
+          }
+          @for (option of times(); track option) {
+            <option [value]="option" [selected]="option === slot().time">{{ option }}</option>
+          }
+        </select>
       </div>
       <div>
         <label for="party-size" class="field-label">Broj osoba</label>
@@ -50,6 +57,8 @@ import { SlotSelection, toSelection } from '../../core/time/slot';
 })
 export class SlotToolbar {
   readonly slot = input.required<SlotSelection>();
+  /** Vremena u radnom vremenu restorana; null dok se učitavaju. */
+  readonly times = input.required<string[] | null>();
   readonly partySize = input.required<number>();
   readonly maxPartySize = input.required<number>();
   readonly disabled = input.required<boolean>();
@@ -67,10 +76,5 @@ export class SlotToolbar {
   protected changeDate(field: HTMLInputElement): void {
     if (field.value && field.validity.valid) this.slotChange.emit({ date: field.value });
     else field.value = this.slot().date;
-  }
-
-  protected changeTime(field: HTMLInputElement): void {
-    if (field.value) this.slotChange.emit({ time: field.value });
-    else field.value = this.slot().time;
   }
 }

@@ -134,6 +134,29 @@ describe('Registracija i tim (e2e)', () => {
     expect(await prisma.user.count()).toBe(0);
   });
 
+  it('čuva trajanje i poslednji prijem, a odbija neupotrebljive', async () => {
+    const settings = {
+      lastSeatingTime: '00:15',
+      defaultReservationDurationMinutes: 90,
+    };
+    await register('a@test.rs', settings).expect(201);
+    await register('b@test.rs', { lastSeatingTime: '' }).expect(201);
+    const saved = await prisma.restaurant.findMany({
+      orderBy: { createdAt: 'asc' },
+    });
+    expect(saved[0]).toMatchObject(settings);
+    expect(saved[1]).toMatchObject({
+      lastSeatingTime: null,
+      defaultReservationDurationMinutes: 120,
+    });
+
+    await register('c@test.rs', { lastSeatingTime: '02:00' }).expect(400);
+    await register('c@test.rs', {
+      openingTime: '18:00',
+      closingTime: '19:00',
+    }).expect(400);
+  });
+
   it('ograničava broj registracija', async () => {
     for (let i = 0; i < 5; i++) {
       await register('nije-email');

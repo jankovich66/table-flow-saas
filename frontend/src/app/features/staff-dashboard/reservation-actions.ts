@@ -156,6 +156,8 @@ export class ReservationActions {
   readonly busy = input.required<boolean>();
   /** Sledeća rezervacija istog stola. */
   readonly following = input.required<StaffReservation | null>();
+  /** Kraj smene u kojoj je gost došao; null ako restoran radi non-stop. */
+  readonly closesAt = input.required<string | null>();
   readonly arrived = output<void>();
   readonly missed = output<void>();
   readonly extended = output<30 | 60>();
@@ -196,7 +198,13 @@ export class ReservationActions {
   protected readonly extensions = computed(() =>
     EXTENSIONS.map((minutes) => ({
       minutes,
-      blocked: extensionBlockedBy(this.reservation(), this.following(), minutes, this.clock.now()),
+      blocked: extensionBlockedBy(
+        this.reservation(),
+        this.following(),
+        this.closesAt(),
+        minutes,
+        this.clock.now(),
+      ),
     })),
   );
   protected readonly extensionNote = computed(() => {
@@ -204,6 +212,10 @@ export class ReservationActions {
     const following = this.following();
     if (reasons.includes('reservation') && following) {
       return `Sledeća rezervacija počinje u ${formatTime(following.startTime)}.`;
+    }
+    const closesAt = this.closesAt();
+    if (reasons.includes('closing') && closesAt) {
+      return `Restoran se zatvara u ${formatTime(closesAt)}.`;
     }
     return reasons.includes('limit') ? 'Boravak može da traje najviše 8 sati.' : null;
   });

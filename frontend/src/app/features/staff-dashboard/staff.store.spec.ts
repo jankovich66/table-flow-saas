@@ -67,6 +67,8 @@ const availability: RestaurantAvailability = {
     city: '',
     openingTime: '09:00',
     closingTime: '23:00',
+    lastSeatingTime: null,
+    defaultReservationDurationMinutes: 120,
     imageUrl: null,
   },
   startTime: at('18:00'),
@@ -172,17 +174,28 @@ describe('StaffStore', () => {
     const seated = reservation('sedi', 1, '17:00', '18:30', 'SEATED');
     const next = followingFor([...list, seated], seated);
     expect(next?.id).toBe('veceras');
-    expect(extensionBlockedBy(seated, next, 60, NOW)).toBeNull();
-    expect(extensionBlockedBy({ ...seated, endTime: at('19:01') }, next, 30, NOW)).toBe(
+    expect(extensionBlockedBy(seated, next, null, 60, NOW)).toBeNull();
+    expect(extensionBlockedBy({ ...seated, endTime: at('19:01') }, next, null, 30, NOW)).toBe(
       'reservation',
     );
     const long = reservation('dugo', 1, '10:45', '18:30', 'WALK_IN');
-    expect(extensionBlockedBy(long, null, 30, NOW)).toBe('limit');
+    expect(extensionBlockedBy(long, null, null, 30, NOW)).toBe('limit');
     // Preko vremena: produženje se računa od sada.
     const over = reservation('kasni', 1, '16:00', '17:30', 'SEATED');
-    expect(extensionBlockedBy(over, { ...seated, startTime: at('18:20') }, 30, NOW)).toBe(
+    expect(extensionBlockedBy(over, { ...seated, startTime: at('18:20') }, null, 30, NOW)).toBe(
       'reservation',
     );
+  });
+
+  it('produženje staje kod zatvaranja smene', () => {
+    // Lokalno 21:00–22:30, restoran radi do 23:00.
+    const late = reservation('kasno', 1, '20:00', '21:30', 'SEATED');
+    store.reservations.set([late]);
+    store.selectReservation(late);
+    const closesAt = store.closesAt();
+    expect(closesAt).toBe(at('22:00'));
+    expect(extensionBlockedBy(late, null, closesAt, 30, NOW)).toBeNull();
+    expect(extensionBlockedBy(late, null, closesAt, 60, NOW)).toBe('closing');
   });
 
   it('dvostruki klik šalje samo jedan zahtev', () => {

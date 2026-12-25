@@ -24,6 +24,7 @@ import {
 } from '../../core/models/api.models';
 import { RealtimeService } from '../../core/realtime/realtime.service';
 import { ClockService } from '../../core/time/clock.service';
+import { closingAfter } from '../../core/time/opening-hours';
 import { formatTime, toSelection } from '../../core/time/slot';
 import {
   CURRENT_WINDOW_MINUTES,
@@ -109,6 +110,15 @@ export class StaffStore {
   readonly followingReservation = computed(() => {
     const reservation = this.selectedReservation();
     return reservation && followingFor(this.reservations(), reservation);
+  });
+
+  readonly hours = computed(() => this.availability()?.restaurant ?? null);
+  /** Zatvaranje koje ograničava produženje izabrane rezervacije. */
+  readonly closesAt = computed(() => {
+    const reservation = this.selectedReservation();
+    const hours = this.hours();
+    if (!reservation || !hours) return null;
+    return closingAfter(hours, new Date(reservation.startTime))?.toISOString() ?? null;
   });
 
   constructor() {

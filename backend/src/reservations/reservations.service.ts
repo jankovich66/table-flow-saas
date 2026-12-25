@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { RESTAURANT_TIME_ZONE, toLocal } from '../common/local-time';
 import type { Prisma, Reservation } from '../generated/prisma/client';
 import { ReservationStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
@@ -17,6 +18,12 @@ import {
 } from './dto/create-reservation.dto';
 import { StaffReservationDto } from './dto/staff-reservation.dto';
 import { TargetStatus } from './dto/update-reservation-status.dto';
+import {
+  checkOpeningHours,
+  closingAfter,
+  HoursProblem,
+  OpeningHours,
+} from './opening-hours';
 import { isOverlapError } from './overlap-error';
 import { ReservationExpiryService } from './reservation-expiry.service';
 import {
@@ -24,7 +31,6 @@ import {
   BLOCKING_STATUSES,
   canTransition,
   CHECK_IN_EARLY_MINUTES,
-  DEFAULT_DURATION_MINUTES,
   HOLD_MINUTES,
   MAX_DURATION_MINUTES,
   PAST_START_TOLERANCE_MINUTES,
@@ -44,8 +50,20 @@ interface NewReservation {
   guestPhone?: string;
 }
 
-/** Svi restorani su za sada u istoj vremenskoj zoni. */
-const RESTAURANT_TIME_ZONE = 'Europe/Belgrade';
+const HOURS_FIELDS = {
+  openingTime: true,
+  closingTime: true,
+  lastSeatingTime: true,
+} as const;
+
+const HOURS_MESSAGE: Record<HoursProblem, (hours: OpeningHours) => string> = {
+  closed: ({ openingTime, closingTime }) =>
+    `Restoran radi od ${openingTime} do ${closingTime}`,
+  'last-seating': ({ lastSeatingTime }) =>
+    `Poslednji prijem gostiju je u ${lastSeatingTime}`,
+  'ends-late': ({ closingTime }) =>
+    `Rezervacija mora da se završi do zatvaranja u ${closingTime}`,
+};
 
 interface LockedTable {
   capacity: number;
@@ -277,6 +295,16 @@ export class ReservationsService {
             `Boravak može da traje najviše ${MAX_DURATION_MINUTES / 60} sati`,
           );
         }
+        const hours = await tx.restaurant.findUniqueOrThrow({
+          where: { id: restaurantId },
+          select: HOURS_FIELDS,
+        });
+        const closing = closingAfter(hours, current.startTime);
+        if (closing && endTime > closing) {
+          throw new ConflictException(
+            `Ne može duže: restoran se zatvara u ${hours.closingTime}`,
+          );
+        }
         const conflict = await findConflict(tx, {
           id,
           tableId,
@@ -286,7 +314,7 @@ export class ReservationsService {
         if (conflict) {
           throw overlapException(
             conflict,
-            `Ne može duže: sledeća rezervacija počinje u ${localTime(conflict.startTime)}`,
+            `Ne može duže: sledeća rezervacija počinje u ${toLocal(conflict.startTime).time}`,
           );
         }
         return tx.reservation.update({ where: { id }, data: { endTime } });
@@ -332,14 +360,26 @@ export class ReservationsService {
           }
           assertCapacity(guestCount, table.capacity);
 
-          const expired = await this.expiry.cancelExpired(tx, { tableId });
-
+          const { defaultReservationDurationMinutes, ...hours } =
+            await tx.restaurant.findUniqueOrThrow({
+              where: { id: restaurantId },
+              select: {
+                ...HOURS_FIELDS,
+                defaultReservationDurationMinutes: true,
+              },
+            });
           const now = new Date();
           const startTime = input.startTime ?? now;
           const endTime = addMinutes(
             startTime,
-            input.durationMinutes ?? DEFAULT_DURATION_MINUTES,
+            input.durationMinutes ?? defaultReservationDurationMinutes,
           );
+          const problem = checkOpeningHours(hours, startTime, endTime);
+          if (problem) {
+            throw new BadRequestException(HOURS_MESSAGE[problem](hours));
+          }
+
+          const expired = await this.expiry.cancelExpired(tx, { tableId });
           const conflict = await findConflict(tx, {
             tableId,
             startTime,
@@ -419,15 +459,6 @@ function findConflict(
     },
     orderBy: { startTime: 'asc' },
   });
-}
-
-function localTime(date: Date): string {
-  return new Intl.DateTimeFormat('sr-Latn', {
-    timeZone: RESTAURANT_TIME_ZONE,
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  }).format(date);
 }
 
 function changedMeanwhile(): ConflictException {

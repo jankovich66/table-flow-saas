@@ -28,6 +28,12 @@ export class RestaurantDto {
   @ApiProperty({ example: '23:00' })
   closingTime!: string;
 
+  @ApiProperty({ type: String, nullable: true, example: '22:00' })
+  lastSeatingTime!: string | null;
+
+  @ApiProperty({ example: 120 })
+  defaultReservationDurationMinutes!: number;
+
   @ApiProperty({ type: String, nullable: true })
   imageUrl!: string | null;
 }

@@ -28,13 +28,19 @@
             <h1 class="text-3xl font-extrabold tracking-tight text-white">{{ restaurant.name }}</h1>
             <p class="mt-1 text-slate-400">
               {{ restaurant.address }}, {{ restaurant.city }}, radno vreme
-              {{ restaurant.openingTime }}–{{ restaurant.closingTime }}
+              {{ restaurant.openingTime }}–{{ restaurant.closingTime
+              }}{{
+                restaurant.lastSeatingTime
+                  ? ', poslednji prijem u ' + restaurant.lastSeatingTime
+                  : ''
+              }}. Rezervacija traje {{ restaurant.defaultReservationDurationMinutes }} minuta.
             </p>
           }
         </div>
         <app-slot-toolbar
           class="w-full sm:w-auto"
           [slot]="floor.slot()"
+          [times]="floor.times()"
           [partySize]="floor.partySize()"
           [maxPartySize]="maxPartySize()"
           [disabled]="booking.active()"
@@ -54,9 +60,13 @@
             (action)="booking.lockError.set(null)"
           />
         }
-        @if (floor.outsideOpeningHours()) {
+        @if (floor.restaurant() && !floor.bookable() && !booking.active()) {
           <p class="rounded-lg bg-slate-900 px-4 py-3 text-slate-300" role="status">
-            Izabrani termin traje dva sata i izlazi van radnog vremena restorana.
+            {{
+              floor.times()?.length
+                ? 'Izabrani termin više nije dostupan. Izaberi drugo vreme.'
+                : 'Za ovaj datum više nema termina u radnom vremenu. Izaberi drugi dan.'
+            }}
           </p>
         }
 
@@ -75,7 +85,7 @@
             [zoneName]="zoneName()"
             [partySize]="floor.partySize()"
             [mineId]="booking.tableId()"
-            [ready]="floor.ready()"
+            [ready]="floor.ready() && (floor.bookable() || booking.active())"
             [interactive]="!booking.active()"
             (picked)="booking.lock($event)"
           />

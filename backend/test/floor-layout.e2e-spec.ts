@@ -70,8 +70,8 @@ describe('Raspored sale (e2e)', () => {
         slug,
         address: 'Ulica 1',
         city: 'Niš',
-        openingTime: '09:00',
-        closingTime: '23:00',
+        openingTime: '00:00',
+        closingTime: '00:00',
       },
     });
 

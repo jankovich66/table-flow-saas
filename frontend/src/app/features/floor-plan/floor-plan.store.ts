@@ -10,18 +10,13 @@ import {
 } from '../../core/models/api.models';
 import { RealtimeService } from '../../core/realtime/realtime.service';
 import { ClockService } from '../../core/time/clock.service';
-import {
-  fitsOpeningHours,
-  nextFullHour,
-  SLOT_MINUTES,
-  slotEnd,
-  SlotSelection,
-  toInstant,
-} from '../../core/time/slot';
+import { nextFullHour, slotEnd, SlotSelection, toInstant } from '../../core/time/slot';
+import { bookableTimes, isBookable, nextBookable } from '../../core/time/slot-options';
 import { classifyEvent } from './slot-event';
 
 /** Najmanji razmak između osvežavanja zbog isteklih zaključavanja. */
 const EXPIRY_REFRESH_MS = 5000;
+const MINUTE_MS = 60_000;
 
 /** Stanje plana sale za izabrani termin. */
 @Injectable()
@@ -35,6 +30,7 @@ export class FloorPlanStore {
   private readonly selectedZoneId = signal<string | null>(null);
   private slug = '';
   private watching = false;
+  private slotIsGuess = false;
   private lastExpiryRefresh = 0;
 
   readonly slot = signal<SlotSelection>(nextFullHour(new Date()));
@@ -46,8 +42,21 @@ export class FloorPlanStore {
   readonly connection = this.realtime.status;
 
   readonly slotStart = computed(() => toInstant(this.slot()));
-  readonly slotEnd = computed(() => slotEnd(this.slotStart()));
   readonly restaurant = computed(() => this.availability()?.restaurant ?? null);
+  /** Poznato tek kada stignu podaci restorana. */
+  readonly slotEnd = computed(() =>
+    slotEnd(this.slotStart(), this.restaurant()?.defaultReservationDurationMinutes ?? 0),
+  );
+  private readonly minute = computed(() => Math.floor(this.clock.now() / MINUTE_MS) * MINUTE_MS);
+  /** Vremena koja mogu da se rezervišu izabranog dana; null dok se ne učitaju pravila. */
+  readonly times = computed(() => {
+    const restaurant = this.restaurant();
+    return restaurant && bookableTimes(restaurant, this.slot().date, this.minute());
+  });
+  readonly bookable = computed(() => {
+    const restaurant = this.restaurant();
+    return !!restaurant && isBookable(restaurant, this.slot(), this.minute());
+  });
 
   /** Da li prikazani stolovi zaista odgovaraju izabranom terminu. */
   readonly ready = computed(() => {
@@ -74,19 +83,12 @@ export class FloorPlanStore {
   readonly fixtures = computed(() =>
     (this.availability()?.fixtures ?? []).filter((f) => f.zoneId === this.activeZoneId()),
   );
-  readonly outsideOpeningHours = computed(() => {
-    const restaurant = this.restaurant();
-    return (
-      !!restaurant &&
-      !fitsOpeningHours(this.slot().time, restaurant.openingTime, restaurant.closingTime)
-    );
-  });
 
   constructor() {
     this.reload$
       .pipe(
         switchMap(() =>
-          this.api.availability(this.slug, this.slotStart(), SLOT_MINUTES).pipe(
+          this.api.availability(this.slug, this.slotStart()).pipe(
             map((data) => ({ data, error: null })),
             catchError((error: unknown) => of({ data: null, error })),
           ),
@@ -103,6 +105,7 @@ export class FloorPlanStore {
         this.error.set(null);
         this.availability.set(data);
         this.watch(data.restaurant.id);
+        this.skipClosedHours();
       });
 
     // Server istekle otkazuje na 30 s; ovo ih oslobađa čim odbrojavanje stigne do nule.
@@ -121,11 +124,20 @@ export class FloorPlanStore {
   open(slug: string, slot?: SlotSelection): void {
     this.slug = slug;
     if (slot) this.slot.set(slot);
+    this.slotIsGuess = !slot;
     this.refresh();
   }
 
   selectSlot(change: Partial<SlotSelection>): void {
+    this.slotIsGuess = false;
     this.slot.update((slot) => ({ ...slot, ...change }));
+    // Vreme sa prethodnog dana možda ne postoji na novom: bira se najbliže.
+    const times = this.times();
+    const { time } = this.slot();
+    if (times && times.length > 0 && !times.includes(time)) {
+      const nearest = times.find((t) => t > time) ?? times[times.length - 1];
+      this.slot.update((slot) => ({ ...slot, time: nearest }));
+    }
     this.refresh();
   }
 
@@ -150,6 +162,18 @@ export class FloorPlanStore {
       return;
     }
     this.refresh();
+  }
+
+  /** Početni termin je nagađanje; čim stigne radno vreme, prelazi se na prvi moguć. */
+  private skipClosedHours(): void {
+    const restaurant = this.restaurant();
+    if (!this.slotIsGuess || !restaurant) return;
+    this.slotIsGuess = false;
+    const next = nextBookable(restaurant, this.slot(), this.minute());
+    if (next && !this.bookable()) {
+      this.slot.set(next);
+      this.refresh();
+    }
   }
 
   private patchTable(tableId: string, change: Partial<TableAvailability>): void {

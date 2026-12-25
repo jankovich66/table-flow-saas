@@ -15,6 +15,9 @@ export interface Restaurant {
   city: string;
   openingTime: string;
   closingTime: string;
+  /** Posle ovog vremena se gosti ne primaju. */
+  lastSeatingTime: string | null;
+  defaultReservationDurationMinutes: number;
   imageUrl: string | null;
 }
 
@@ -66,7 +69,6 @@ export interface HoldRequest {
   tableId: string;
   startTime: string;
   guestCount: number;
-  durationMinutes: number;
 }
 
 export interface ConfirmRequest {
@@ -193,6 +195,8 @@ export interface RegisterRestaurantRequest {
     description: string;
     openingTime: string;
     closingTime: string;
+    lastSeatingTime: string;
+    defaultReservationDurationMinutes: number;
     imageUrl: string;
   };
 }
