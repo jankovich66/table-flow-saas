@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { hash } from 'bcrypt';
+import { seedPassword } from './seed-password';
 import { assertValidLayout } from '../src/floor-layout/layout-validation';
 import {
   BookingMode,
@@ -17,7 +18,7 @@ import { BLOCKING_STATUSES } from '../src/reservations/reservation-rules';
 const TIME_ZONE = 'Europe/Belgrade';
 const BCRYPT_ROUNDS = 10;
 
-/** Samo za lokalni razvoj; seed odbija da radi u produkciji. */
+/** Ove lozinke važe samo za lokalnu bazu; vidi seed-password.ts. */
 const TEST_USERS = [
   {
     email: 'admin@tableflow.rs',
@@ -445,7 +446,11 @@ function todayAt(time: string, now: Date): Date {
 }
 
 /** `only`: slug jedinog lokala koji se upisuje; ostali se ne diraju. */
-async function seed(prisma: PrismaClient, only?: string): Promise<void> {
+async function seed(
+  prisma: PrismaClient,
+  commonPassword: string | null,
+  only?: string,
+): Promise<void> {
   const selected = restaurants.filter(({ slug }) => !only || slug === only);
   if (selected.length === 0) {
     throw new Error(`Seed nema lokal "${only}"`);
@@ -458,7 +463,7 @@ async function seed(prisma: PrismaClient, only?: string): Promise<void> {
       selected.some(({ slug }) => slug === restaurantSlug),
     ).map(async ({ password, ...user }) => ({
       ...user,
-      passwordHash: await hash(password, BCRYPT_ROUNDS),
+      passwordHash: await hash(commonPassword ?? password, BCRYPT_ROUNDS),
     })),
   );
 
@@ -639,21 +644,17 @@ async function seed(prisma: PrismaClient, only?: string): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error(
-      'Seed sadrži test naloge i ne sme da se pokrene u produkciji',
-    );
-  }
   const connectionString = process.env.DATABASE_URL;
   if (!connectionString) {
     throw new Error('DATABASE_URL nije podešen (vidi .env.example)');
   }
 
+  const password = seedPassword(process.env);
   const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString }),
   });
   try {
-    await seed(prisma, process.env.SEED_ONLY);
+    await seed(prisma, password, process.env.SEED_ONLY);
   } finally {
     await prisma.$disconnect();
   }

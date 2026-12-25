@@ -19,7 +19,12 @@ export default async function globalSetup(): Promise<void> {
   }
 
   execSync('npx prisma migrate deploy', {
-    env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
+    // DIRECT_URL iz .env fajla bi migracije poslao na pogrešnu bazu.
+    env: {
+      ...process.env,
+      DATABASE_URL: testDatabaseUrl(),
+      DIRECT_URL: '',
+    },
     stdio: 'pipe',
   });
 }

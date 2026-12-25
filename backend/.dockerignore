@@ -1,0 +1,10 @@
+# Tajne nikad ne ulaze u sliku
+.env*
+node_modules
+dist
+coverage
+test
+src/generated
+**/*.spec.ts
+*.md
+.git*

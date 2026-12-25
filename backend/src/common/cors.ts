@@ -1,8 +1,11 @@
 import 'dotenv/config';
 
 /** Isti origin-i važe za HTTP i WebSocket. */
-export function corsOrigins(): string[] {
-  return (process.env.CORS_ORIGIN ?? 'http://localhost:4200')
+export function corsOrigins(
+  value = process.env.CORS_ORIGIN ?? 'http://localhost:4200',
+): string[] {
+  return value
     .split(',')
-    .map((origin) => origin.trim());
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
 }
