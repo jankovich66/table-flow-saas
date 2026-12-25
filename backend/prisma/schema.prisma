@@ -107,7 +107,8 @@ model Reservation {
   startTime    DateTime          @db.Timestamptz(3)
   endTime      DateTime          @db.Timestamptz(3)
   guestCount   Int
-  guestName    String
+  /// Prazno dok je HELD; ime stiže tek pri potvrdi
+  guestName    String?
   /// Walk-in gost ne mora da ostavi broj
   guestPhone   String?
   status       ReservationStatus @default(HELD)

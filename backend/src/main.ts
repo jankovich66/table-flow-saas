@@ -1,17 +1,12 @@
 import 'dotenv/config';
-import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { configureApp } from './app.setup';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
-
-  const corsOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:4200')
-    .split(',')
-    .map((origin) => origin.trim());
-  app.enableCors({ origin: corsOrigins, credentials: true });
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  configureApp(app);
   app.enableShutdownHooks();
 
   const swaggerConfig = new DocumentBuilder()
