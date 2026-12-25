@@ -1,0 +1,151 @@
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { TableAvailability, TableStatus } from '../../core/models/api.models';
+import { ClockService } from '../../core/time/clock.service';
+import { formatCountdown, formatTime } from '../../core/time/slot';
+import { CHAIR_DEPTH, CHAIR_WIDTH, layoutChairs } from './chair-layout';
+
+const SURFACE: Record<TableStatus, string> = {
+  FREE: 'fill-emerald-950 stroke-emerald-400',
+  HELD: 'fill-amber-950 stroke-amber-400',
+  RESERVED: 'fill-rose-950 stroke-rose-400',
+  OCCUPIED: 'fill-rose-950 stroke-rose-400',
+};
+const CHAIR: Record<TableStatus, string> = {
+  FREE: 'fill-emerald-600',
+  HELD: 'fill-amber-600',
+  RESERVED: 'fill-rose-700',
+  OCCUPIED: 'fill-rose-700',
+};
+const DETAIL: Record<TableStatus, string> = {
+  FREE: 'fill-emerald-200',
+  HELD: 'fill-amber-200',
+  RESERVED: 'fill-rose-200',
+  OCCUPIED: 'fill-rose-200',
+};
+
+@Component({
+  selector: 'g[app-table-shape]',
+  template: `
+    <svg:g [attr.transform]="'rotate(' + table().rotation + ')'">
+      @for (chair of chairs(); track $index) {
+        <svg:rect
+          [attr.x]="-chairWidth / 2"
+          [attr.y]="-chairDepth / 2"
+          [attr.width]="chairWidth"
+          [attr.height]="chairDepth"
+          rx="5"
+          [attr.transform]="
+            'translate(' + chair.x + ' ' + chair.y + ') rotate(' + chair.angle + ')'
+          "
+          [class]="'transition-colors duration-300 ' + chairClass()"
+        />
+      }
+      <svg:rect
+        [attr.x]="-table().width / 2"
+        [attr.y]="-table().height / 2"
+        [attr.width]="table().width"
+        [attr.height]="table().height"
+        [attr.rx]="table().shape === 'ROUND' ? table().width / 2 : 12"
+        [attr.stroke-width]="mine() ? 5 : 2"
+        [class]="'surface transition-all duration-300 ' + surfaceClass()"
+      />
+    </svg:g>
+    <svg:text text-anchor="middle" y="-2" class="fill-white text-[22px] font-extrabold">
+      {{ table().tableNumber }}
+    </svg:text>
+    <svg:text
+      text-anchor="middle"
+      y="17"
+      [class]="'text-[13px] font-semibold tabular-nums ' + detailClass()"
+    >
+      {{ detail() }}
+    </svg:text>
+  `,
+  styles: `
+    :host {
+      transition: opacity 300ms;
+      outline: none;
+    }
+    :host(.selectable) {
+      cursor: pointer;
+    }
+    :host(.selectable:hover) .surface,
+    :host(.selectable:focus-visible) .surface {
+      fill: var(--color-emerald-800);
+      stroke-width: 4;
+    }
+    :host(:focus-visible) .surface {
+      stroke: white;
+    }
+  `,
+  host: {
+    '[attr.transform]': 'position()',
+    '[attr.role]': 'selectable() ? "button" : "img"',
+    '[attr.tabindex]': 'selectable() ? 0 : null',
+    '[attr.aria-label]': 'label()',
+    '[class.selectable]': 'selectable()',
+    '[style.opacity]': 'tooSmall() ? 0.35 : 1',
+    '(click)': 'pick()',
+    '(keydown.enter)': 'pick()',
+    '(keydown.space)': 'pick(); $event.preventDefault()',
+  },
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class TableShapeComponent {
+  private readonly clock = inject(ClockService);
+
+  readonly table = input.required<TableAvailability>();
+  readonly partySize = input.required<number>();
+  /** Sto koji je zaključao baš ovaj korisnik. */
+  readonly mine = input(false);
+  readonly interactive = input(true);
+  readonly picked = output<TableAvailability>();
+
+  protected readonly chairWidth = CHAIR_WIDTH;
+  protected readonly chairDepth = CHAIR_DEPTH;
+
+  protected readonly chairs = computed(() => {
+    const { shape, width, height, capacity } = this.table();
+    return layoutChairs(shape, width, height, capacity);
+  });
+  protected readonly position = computed(() => {
+    const { x, y, width, height } = this.table();
+    return `translate(${x + width / 2} ${y + height / 2})`;
+  });
+  protected readonly tooSmall = computed(
+    () => !this.mine() && this.table().capacity < this.partySize(),
+  );
+  protected readonly selectable = computed(
+    () => this.interactive() && !this.tooSmall() && this.table().status === 'FREE',
+  );
+
+  protected readonly surfaceClass = computed(() => SURFACE[this.table().status]);
+  protected readonly chairClass = computed(() => CHAIR[this.table().status]);
+  protected readonly detailClass = computed(() => DETAIL[this.table().status]);
+
+  protected readonly detail = computed(() => {
+    const { status, capacity, expiresAt, occupiedUntil } = this.table();
+    if (status === 'FREE') return `${capacity} os.`;
+    if (status === 'HELD') {
+      return expiresAt ? formatCountdown(Date.parse(expiresAt) - this.clock.now()) : 'čeka';
+    }
+    return occupiedUntil ? `do ${formatTime(occupiedUntil)}` : 'zauzet';
+  });
+
+  /** Bez odbrojavanja, da čitač ekrana ne najavljuje svaku sekundu. */
+  protected readonly label = computed(() => {
+    const { tableNumber, capacity, status, occupiedUntil } = this.table();
+    const until = occupiedUntil ? ` do ${formatTime(occupiedUntil)}` : '';
+    const text = {
+      FREE: this.tooSmall() ? 'premali za izabrani broj osoba' : 'slobodan',
+      HELD: this.mine() ? 'zaključan za tebe' : 'privremeno zaključan',
+      RESERVED: `rezervisan${until}`,
+      OCCUPIED: `zauzet${until}`,
+    }[status];
+    return `Sto ${tableNumber}, ${capacity} mesta, ${text}`;
+  });
+
+  protected pick(): void {
+    if (this.selectable()) this.picked.emit(this.table());
+  }
+}

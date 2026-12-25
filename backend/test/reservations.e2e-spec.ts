@@ -180,6 +180,21 @@ describe('Rezervacije (e2e)', () => {
       expect((await tableState()).status).toBe('FREE');
     });
 
+    it('confirm menja broj osoba samo u okviru kapaciteta stola', async () => {
+      const held = await createHold();
+      const send = (guestCount: number) =>
+        http()
+          .post(`/reservations/${held.id}/confirm`)
+          .send({ ...GUEST, guestCount });
+
+      await send(5).expect(400);
+      const confirmed = await send(4).expect(200);
+      expect(confirmed.body).toMatchObject({
+        guestCount: 4,
+        status: 'CONFIRMED',
+      });
+    });
+
     it('walk-in odmah zauzima sto', async () => {
       await http()
         .post('/reservations/walk-in')

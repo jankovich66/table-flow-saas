@@ -1,0 +1,90 @@
+<div
+  class="transition-[padding] duration-300"
+  [class]="booking.active() ? 'pb-[60dvh] lg:pr-96 lg:pb-0' : ''"
+>
+  <main class="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+    <a
+      routerLink="/"
+      class="text-slate-400 underline decoration-slate-700 underline-offset-4 hover:text-white"
+      >Svi restorani</a
+    >
+
+    @if (floor.notFound()) {
+      <h1 class="mt-6 text-3xl font-extrabold text-white">Restoran ne postoji</h1>
+      <p class="mt-2 text-slate-400">Proveri adresu ili izaberi restoran sa liste.</p>
+    } @else {
+      <header class="mt-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
+        <div class="min-h-16">
+          @if (floor.restaurant(); as restaurant) {
+            <h1 class="text-3xl font-extrabold tracking-tight text-white">{{ restaurant.name }}</h1>
+            <p class="mt-1 text-slate-400">
+              {{ restaurant.address }}, {{ restaurant.city }}, radno vreme
+              {{ restaurant.openingTime }}–{{ restaurant.closingTime }}
+            </p>
+          }
+        </div>
+        <app-slot-toolbar
+          class="w-full sm:w-auto"
+          [slot]="floor.slot()"
+          [partySize]="floor.partySize()"
+          [maxPartySize]="maxPartySize()"
+          [disabled]="booking.active()"
+          (slotChange)="floor.selectSlot($event)"
+          (partySizeChange)="floor.partySize.set($event)"
+        />
+      </header>
+
+      <div class="mt-6 space-y-4">
+        @if (floor.error(); as message) {
+          <app-notice [message]="message" actionLabel="Pokušaj ponovo" (action)="floor.refresh()" />
+        }
+        @if (booking.lockError(); as message) {
+          <app-notice
+            [message]="message"
+            actionLabel="U redu"
+            (action)="booking.lockError.set(null)"
+          />
+        }
+        @if (floor.outsideOpeningHours()) {
+          <p class="rounded-lg bg-slate-900 px-4 py-3 text-slate-300" role="status">
+            Izabrani termin traje dva sata i izlazi van radnog vremena restorana.
+          </p>
+        }
+
+        @if (floor.availability()) {
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <app-zone-tabs
+              [zones]="floor.zones()"
+              [activeId]="floor.activeZoneId()"
+              (selected)="floor.selectZone($event)"
+            />
+            <p class="flex items-center gap-2 text-sm text-slate-300" role="status">
+              <span class="size-2 rounded-full" [class]="connection().color"></span>
+              {{ connection().label }}
+            </p>
+          </div>
+          <app-floor-map
+            [tables]="floor.tables()"
+            [zoneName]="zoneName()"
+            [partySize]="floor.partySize()"
+            [mineId]="booking.tableId()"
+            [ready]="floor.ready()"
+            [interactive]="!booking.active()"
+            (picked)="booking.lock($event)"
+          />
+          <app-status-legend />
+        } @else if (!floor.error()) {
+          <div
+            class="aspect-[8/5] animate-pulse rounded-2xl bg-slate-900"
+            role="status"
+            aria-label="Učitavanje plana sale"
+          ></div>
+        }
+      </div>
+    }
+  </main>
+
+  @if (booking.active()) {
+    <app-booking-drawer />
+  }
+</div>

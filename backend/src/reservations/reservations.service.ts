@@ -75,6 +75,15 @@ export class ReservationsService {
   }
 
   async confirm(id: string, dto: ConfirmReservationDto): Promise<Reservation> {
+    if (dto.guestCount !== undefined) {
+      const { tableId } = await this.findOrThrow(id);
+      const { capacity } = await this.prisma.restaurantTable.findUniqueOrThrow({
+        where: { id: tableId },
+        select: { capacity: true },
+      });
+      assertCapacity(dto.guestCount, capacity);
+    }
+
     // Uslov je u samom UPDATE-u, da potvrda i istek ne uspeju istovremeno.
     const [confirmed] = await this.prisma.reservation.updateManyAndReturn({
       where: {
@@ -85,6 +94,7 @@ export class ReservationsService {
       data: {
         guestName: dto.guestName,
         guestPhone: dto.guestPhone,
+        guestCount: dto.guestCount,
         status: ReservationStatus.CONFIRMED,
         expiresAt: null,
       },
@@ -140,11 +150,7 @@ export class ReservationsService {
           if (!table) {
             throw new NotFoundException('Sto ne postoji u ovom restoranu');
           }
-          if (guestCount > table.capacity) {
-            throw new BadRequestException(
-              `Sto prima najviše ${table.capacity} gostiju`,
-            );
-          }
+          assertCapacity(guestCount, table.capacity);
 
           const expired = await this.expiry.cancelExpired(tx, { tableId });
 
@@ -204,6 +210,12 @@ export class ReservationsService {
       throw new NotFoundException('Rezervacija ne postoji');
     }
     return reservation;
+  }
+}
+
+function assertCapacity(guestCount: number, capacity: number): void {
+  if (guestCount > capacity) {
+    throw new BadRequestException(`Sto prima najviše ${capacity} gostiju`);
   }
 }
 

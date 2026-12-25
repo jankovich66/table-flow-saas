@@ -83,4 +83,13 @@ export class ConfirmReservationDto {
   @Transform(trim)
   @Matches(PHONE_PATTERN)
   guestPhone!: string;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    description: 'Menja broj osoba izabran pri zaključavanju',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  guestCount?: number;
 }

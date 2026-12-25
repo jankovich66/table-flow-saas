@@ -55,6 +55,7 @@ export class ReservationsController {
   @HttpCode(200)
   @ApiOperation({ summary: 'Potvrđuje zaključan sto podacima gosta' })
   @ApiOkResponse({ type: ReservationDto })
+  @ApiBadRequestResponse({ description: 'Neispravni podaci ili kapacitet' })
   @ApiNotFoundResponse({ description: 'Rezervacija ne postoji' })
   @ApiConflictResponse({ description: 'Rezervacija nije u statusu HELD' })
   @ApiGoneResponse({ description: 'Vreme za potvrdu je isteklo' })
