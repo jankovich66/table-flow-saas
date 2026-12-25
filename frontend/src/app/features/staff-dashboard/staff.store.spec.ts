@@ -70,6 +70,8 @@ const availability: RestaurantAvailability = {
     lastSeatingTime: null,
     defaultReservationDurationMinutes: 120,
     imageUrl: null,
+    venueType: 'RESTAURANT',
+    bookingMode: 'RESERVATIONS_AND_LIVE',
   },
   startTime: at('18:00'),
   endTime: at('18:15'),

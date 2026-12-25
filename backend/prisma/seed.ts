@@ -3,12 +3,15 @@ import { PrismaPg } from '@prisma/adapter-pg';
 import { hash } from 'bcrypt';
 import { assertValidLayout } from '../src/floor-layout/layout-validation';
 import {
+  BookingMode,
   FixtureType,
   PrismaClient,
   ReservationStatus,
   TableShape,
   UserRole,
+  VenueType,
 } from '../src/generated/prisma/client';
+import { checkOpeningHours } from '../src/reservations/opening-hours';
 import { BLOCKING_STATUSES } from '../src/reservations/reservation-rules';
 
 const TIME_ZONE = 'Europe/Belgrade';
@@ -36,6 +39,13 @@ const TEST_USERS = [
     name: 'Osoblje Terasa',
     role: UserRole.STAFF,
     restaurantSlug: 'bistro-terasa',
+  },
+  {
+    email: 'admin.kafeterija@tableflow.rs',
+    password: 'Admin123!',
+    name: 'Admin Kafeterija',
+    role: UserRole.ADMIN,
+    restaurantSlug: 'kafeterija-trg',
   },
 ];
 
@@ -81,6 +91,15 @@ interface ReservationSeed {
   status: ReservationStatus;
 }
 
+/** Gost koji sedi u trenutku pokretanja, da prikaz uživo ima šta da pokaže. */
+interface SeatedNowSeed {
+  id: string;
+  tableNumber: number;
+  minutesAgo: number;
+  minutesLeft: number;
+  guestCount: number;
+}
+
 interface RestaurantSeed {
   slug: string;
   name: string;
@@ -90,8 +109,12 @@ interface RestaurantSeed {
   openingTime: string;
   closingTime: string;
   imageUrl: string;
+  venueType?: VenueType;
+  bookingMode?: BookingMode;
+  defaultReservationDurationMinutes?: number;
   zones: ZoneSeed[];
   reservations: ReservationSeed[];
+  seatedNow?: SeatedNowSeed[];
 }
 
 function round(
@@ -336,6 +359,65 @@ const restaurants: RestaurantSeed[] = [
   },
 ];
 
+const reservationId = (idSuffix: number) =>
+  `00000000-0000-4000-8000-${String(idSuffix).padStart(12, '0')}`;
+
+restaurants.push({
+  slug: 'kafeterija-trg',
+  name: 'Kafeterija Trg',
+  description:
+    'Specialty kafa, domaći kolači i bašta sa pogledom na glavni gradski trg.',
+  address: 'Trg kralja Milana 8',
+  city: 'Niš',
+  openingTime: '07:00',
+  closingTime: '00:00',
+  imageUrl: unsplash('1554118811-1e0d58224f24'),
+  venueType: VenueType.CAFE,
+  bookingMode: BookingMode.LIVE_ONLY,
+  defaultReservationDurationMinutes: 60,
+  zones: [
+    {
+      name: 'Sala',
+      fixtures: [
+        fixture(341, FixtureType.BAR, 'Šank', [250, 30, 300, 50]),
+        fixture(342, FixtureType.ENTRANCE, 'Ulaz', [350, 480, 100, 20]),
+        fixture(343, FixtureType.RESTROOM, 'Toalet', [680, 20, 100, 40]),
+      ],
+      tables: [
+        round(1, 2, 80, 170, 70),
+        round(2, 2, 250, 170, 70),
+        round(3, 2, 430, 170, 70),
+        rect(4, 4, 630, 160, 90, 90),
+        rect(5, 6, 80, 340, 160, 80),
+        round(6, 4, 580, 340, 90),
+      ],
+    },
+    {
+      name: 'Bašta',
+      fixtures: [
+        fixture(351, FixtureType.WALL, '', [100, 230, 600, 10]),
+        fixture(352, FixtureType.ENTRANCE, 'Ulaz', [350, 480, 100, 20]),
+      ],
+      tables: [
+        round(7, 2, 80, 80, 70),
+        round(8, 4, 260, 70, 90),
+        round(9, 4, 450, 70, 90),
+        round(10, 2, 650, 80, 70),
+        rect(11, 4, 140, 330, 90, 90),
+        rect(12, 4, 560, 330, 90, 90),
+      ],
+    },
+  ],
+  reservations: [],
+  seatedNow: [
+    { tableNumber: 2, minutesAgo: 40, minutesLeft: 20, guestCount: 2 },
+    { tableNumber: 5, minutesAgo: 15, minutesLeft: 45, guestCount: 5 },
+    { tableNumber: 8, minutesAgo: 25, minutesLeft: 35, guestCount: 3 },
+    { tableNumber: 9, minutesAgo: 50, minutesLeft: 40, guestCount: 4 },
+    { tableNumber: 12, minutesAgo: 5, minutesLeft: 55, guestCount: 2 },
+  ].map((guest, index) => ({ id: reservationId(401 + index), ...guest })),
+});
+
 function assertSeedLayout(restaurant: RestaurantSeed): void {
   for (const zone of restaurant.zones) {
     try {
@@ -362,12 +444,19 @@ function todayAt(time: string, now: Date): Date {
   return new Date(`${localDate}T${time}:00${offset}`);
 }
 
-async function seed(prisma: PrismaClient): Promise<void> {
-  restaurants.forEach(assertSeedLayout);
+/** `only`: slug jedinog lokala koji se upisuje; ostali se ne diraju. */
+async function seed(prisma: PrismaClient, only?: string): Promise<void> {
+  const selected = restaurants.filter(({ slug }) => !only || slug === only);
+  if (selected.length === 0) {
+    throw new Error(`Seed nema lokal "${only}"`);
+  }
+  selected.forEach(assertSeedLayout);
 
   const now = new Date();
   const users = await Promise.all(
-    TEST_USERS.map(async ({ password, ...user }) => ({
+    TEST_USERS.filter(({ restaurantSlug }) =>
+      selected.some(({ slug }) => slug === restaurantSlug),
+    ).map(async ({ password, ...user }) => ({
       ...user,
       passwordHash: await hash(password, BCRYPT_ROUNDS),
     })),
@@ -375,7 +464,12 @@ async function seed(prisma: PrismaClient): Promise<void> {
 
   await prisma.$transaction(
     async (tx) => {
-      for (const { zones, reservations, ...details } of restaurants) {
+      for (const {
+        zones,
+        reservations,
+        seatedNow = [],
+        ...details
+      } of selected) {
         const restaurant = await tx.restaurant.upsert({
           where: { slug: details.slug },
           create: details,
@@ -473,6 +567,51 @@ async function seed(prisma: PrismaClient): Promise<void> {
             update: data,
           });
         }
+
+        for (const guest of seatedNow) {
+          const { id, tableNumber, minutesAgo, minutesLeft, guestCount } =
+            guest;
+          const startTime = new Date(now.getTime() - minutesAgo * 60_000);
+          const endTime = new Date(now.getTime() + minutesLeft * 60_000);
+          const tableId = tableIds.get(tableNumber);
+          if (!tableId) {
+            throw new Error(`${details.name}: ne postoji sto ${tableNumber}`);
+          }
+          const taken = await tx.reservation.findFirst({
+            where: {
+              id: { not: id },
+              tableId,
+              status: { in: BLOCKING_STATUSES },
+              startTime: { lt: endTime },
+              endTime: { gt: startTime },
+            },
+          });
+          const closed = checkOpeningHours(
+            { lastSeatingTime: null, ...details },
+            startTime,
+            endTime,
+          );
+          if (taken || closed) {
+            console.warn(
+              `${details.name}: preskačem gosta za stolom ${tableNumber}`,
+            );
+            continue;
+          }
+          const data = {
+            tableId,
+            restaurantId: restaurant.id,
+            guestCount,
+            startTime,
+            endTime,
+            status: ReservationStatus.WALK_IN,
+            expiresAt: null,
+          };
+          await tx.reservation.upsert({
+            where: { id },
+            create: { id, ...data },
+            update: data,
+          });
+        }
       }
 
       for (const { restaurantSlug, email, ...details } of users) {
@@ -491,7 +630,7 @@ async function seed(prisma: PrismaClient): Promise<void> {
   );
 
   console.log(
-    `Seed završen: ${await prisma.restaurant.count()} restorana, ` +
+    `Seed završen: ${await prisma.restaurant.count()} lokala, ` +
       `${await prisma.floorZone.count()} zona, ` +
       `${await prisma.restaurantTable.count()} stolova, ` +
       `${await prisma.reservation.count()} rezervacija, ` +
@@ -514,7 +653,7 @@ async function main(): Promise<void> {
     adapter: new PrismaPg({ connectionString }),
   });
   try {
-    await seed(prisma);
+    await seed(prisma, process.env.SEED_ONLY);
   } finally {
     await prisma.$disconnect();
   }

@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
+  IsEnum,
   IsInt,
   IsOptional,
   IsString,
@@ -9,12 +10,18 @@ import {
   Min,
 } from 'class-validator';
 import { IsInstant } from '../../common/is-instant.decorator';
+import { VenueType } from '../../generated/prisma/enums';
 import {
   MAX_DURATION_MINUTES,
   MIN_DURATION_MINUTES,
 } from '../../reservations/reservation-rules';
 
 export class ListRestaurantsQueryDto {
+  @ApiPropertyOptional({ enum: VenueType, enumName: 'VenueType' })
+  @IsOptional()
+  @IsEnum(VenueType)
+  venueType?: VenueType;
+
   @ApiPropertyOptional({ description: 'Tačan naziv grada', example: 'Niš' })
   @IsOptional()
   @IsString()

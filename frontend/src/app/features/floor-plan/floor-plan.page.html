@@ -6,12 +6,12 @@
     <a
       routerLink="/"
       class="text-slate-400 underline decoration-slate-700 underline-offset-4 hover:text-white"
-      >Svi restorani</a
+      >Svi lokali</a
     >
 
     @if (floor.notFound()) {
-      <h1 class="mt-6 text-3xl font-extrabold text-white">Restoran ne postoji</h1>
-      <p class="mt-2 text-slate-400">Proveri adresu ili izaberi restoran sa liste.</p>
+      <h1 class="mt-6 text-3xl font-extrabold text-white">Lokal ne postoji</h1>
+      <p class="mt-2 text-slate-400">Proveri adresu ili izaberi lokal sa liste.</p>
     } @else {
       @if (floor.restaurant(); as restaurant) {
         <app-restaurant-image
@@ -33,20 +33,27 @@
                 restaurant.lastSeatingTime
                   ? ', poslednji prijem u ' + restaurant.lastSeatingTime
                   : ''
-              }}. Rezervacija traje {{ restaurant.defaultReservationDurationMinutes }} minuta.
+              }}.
+              {{
+                floor.live()
+                  ? 'Dolazi se bez rezervacije.'
+                  : 'Rezervacija traje ' + restaurant.defaultReservationDurationMinutes + ' minuta.'
+              }}
             </p>
           }
         </div>
-        <app-slot-toolbar
-          class="w-full sm:w-auto"
-          [slot]="floor.slot()"
-          [times]="floor.times()"
-          [partySize]="floor.partySize()"
-          [maxPartySize]="maxPartySize()"
-          [disabled]="booking.active()"
-          (slotChange)="floor.selectSlot($event)"
-          (partySizeChange)="floor.partySize.set($event)"
-        />
+        @if (floor.restaurant() && !floor.live()) {
+          <app-slot-toolbar
+            class="w-full sm:w-auto"
+            [slot]="floor.slot()"
+            [times]="floor.times()"
+            [partySize]="floor.partySize()"
+            [maxPartySize]="maxPartySize()"
+            [disabled]="booking.active()"
+            (slotChange)="floor.selectSlot($event)"
+            (partySizeChange)="floor.partySize.set($event)"
+          />
+        }
       </header>
 
       <div class="mt-6 space-y-4">
@@ -60,7 +67,13 @@
             (action)="booking.lockError.set(null)"
           />
         }
-        @if (floor.restaurant() && !floor.bookable() && !booking.active()) {
+        @if (floor.live() && floor.ready()) {
+          <app-live-summary
+            [restaurant]="floor.restaurant()!"
+            [zones]="floor.zones()"
+            [tables]="floor.availability()!.tables"
+          />
+        } @else if (floor.restaurant() && !floor.bookable() && !booking.active()) {
           <p class="rounded-lg bg-slate-900 px-4 py-3 text-slate-300" role="status">
             {{
               floor.times()?.length
@@ -83,13 +96,14 @@
             [tables]="floor.tables()"
             [fixtures]="floor.fixtures()"
             [zoneName]="zoneName()"
-            [partySize]="floor.partySize()"
+            [partySize]="floor.live() ? 1 : floor.partySize()"
             [mineId]="booking.tableId()"
-            [ready]="floor.ready() && (floor.bookable() || booking.active())"
-            [interactive]="!booking.active()"
+            [ready]="floor.ready() && (open() || floor.bookable() || booking.active())"
+            [interactive]="!floor.live() && !booking.active()"
+            [approximate]="floor.live()"
             (picked)="booking.lock($event)"
           />
-          <app-status-legend />
+          <app-status-legend [liveOnly]="floor.live()" />
         } @else if (!floor.error()) {
           <div
             class="aspect-[8/5] animate-pulse rounded-2xl bg-slate-900"

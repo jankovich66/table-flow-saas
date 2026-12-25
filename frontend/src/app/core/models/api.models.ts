@@ -6,6 +6,9 @@ export type FixtureType = 'BAR' | 'ENTRANCE' | 'WALL' | 'RESTROOM';
 export type ReservationStatus =
   'HELD' | 'CONFIRMED' | 'SEATED' | 'WALK_IN' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW';
 
+export type VenueType = 'RESTAURANT' | 'CAFE';
+export type BookingMode = 'RESERVATIONS_AND_LIVE' | 'LIVE_ONLY';
+
 export interface Restaurant {
   id: string;
   name: string;
@@ -19,6 +22,17 @@ export interface Restaurant {
   lastSeatingTime: string | null;
   defaultReservationDurationMinutes: number;
   imageUrl: string | null;
+  venueType: VenueType;
+  /** LIVE_ONLY: bez rezervacija, gosti samo vide slobodne stolove. */
+  bookingMode: BookingMode;
+}
+
+export type UpdateVenueRequest = Partial<Omit<Restaurant, 'id' | 'slug'>>;
+
+export interface VenueSettings extends Restaurant {
+  /** Potvrđene rezervacije koje tek predstoje. */
+  upcomingReservations: number;
+  upcomingOutsideHours: number;
 }
 
 export interface FloorZone {
@@ -180,6 +194,10 @@ export interface FloorLayoutUpdatedEvent {
   zoneId: string;
 }
 
+export interface RestaurantUpdatedEvent {
+  restaurantId: string;
+}
+
 export interface NewAccount {
   name: string;
   email: string;
@@ -198,6 +216,8 @@ export interface RegisterRestaurantRequest {
     lastSeatingTime: string;
     defaultReservationDurationMinutes: number;
     imageUrl: string;
+    venueType: VenueType;
+    bookingMode: BookingMode;
   };
 }
 

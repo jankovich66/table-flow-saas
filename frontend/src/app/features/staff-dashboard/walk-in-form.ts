@@ -10,10 +10,9 @@ import {
 import { StaffReservation, TableAvailability } from '../../core/models/api.models';
 import { closingAfter } from '../../core/time/opening-hours';
 import { ClockService } from '../../core/time/clock.service';
-import { BookingRules } from '../../core/time/slot-options';
 import { formatTime } from '../../core/time/slot';
 import { guestLabel } from './reservation-view';
-import { walkInOptions } from './walk-in-options';
+import { walkInOptions, WalkInRules } from './walk-in-options';
 
 const DEFAULT_GUESTS = 2;
 
@@ -84,7 +83,7 @@ export class WalkInForm {
 
   readonly table = input.required<TableAvailability>();
   readonly next = input.required<StaffReservation | null>();
-  readonly hours = input.required<BookingRules | null>();
+  readonly hours = input.required<WalkInRules | null>();
   readonly busy = input.required<boolean>();
   readonly seated = output<{ guestCount: number; durationMinutes: number }>();
 
@@ -104,14 +103,14 @@ export class WalkInForm {
     const hours = this.hours();
     if (!options || !hours) return null;
     if (options.refusal === 'closed') {
-      return `Restoran sada ne radi. Radno vreme je ${hours.openingTime}–${hours.closingTime}.`;
+      return `Lokal sada ne radi. Radno vreme je ${hours.openingTime}–${hours.closingTime}.`;
     }
     if (options.refusal) return `Poslednji prijem gostiju je bio u ${hours.lastSeatingTime}.`;
     if (options.fixed.every((o) => o.available)) return null;
     // Ograničava ono što dolazi prvo.
     const closesAt = closingAfter(hours, new Date(this.clock.now()))?.getTime() ?? Infinity;
     if (!next || closesAt <= Date.parse(next.startTime)) {
-      return `Restoran se zatvara u ${hours.closingTime}.`;
+      return `Lokal se zatvara u ${hours.closingTime}.`;
     }
     return `Uskoro nailazi rezervacija: ${formatTime(next.startTime)}, ${guestLabel(next)}, broj osoba: ${next.guestCount}.`;
   });

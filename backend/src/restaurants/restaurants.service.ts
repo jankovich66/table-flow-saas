@@ -13,7 +13,7 @@ import {
 } from './dto/restaurant-query.dto';
 import { RestaurantAvailabilityDto, RestaurantDto } from './dto/restaurant.dto';
 
-const RESTAURANT_FIELDS = {
+export const RESTAURANT_FIELDS = {
   id: true,
   name: true,
   slug: true,
@@ -25,6 +25,8 @@ const RESTAURANT_FIELDS = {
   lastSeatingTime: true,
   defaultReservationDurationMinutes: true,
   imageUrl: true,
+  venueType: true,
+  bookingMode: true,
 } as const;
 
 @Injectable()
@@ -34,11 +36,16 @@ export class RestaurantsService {
     private readonly expiry: ReservationExpiryService,
   ) {}
 
-  findAll({ city, search }: ListRestaurantsQueryDto): Promise<RestaurantDto[]> {
+  findAll({
+    city,
+    search,
+    venueType,
+  }: ListRestaurantsQueryDto): Promise<RestaurantDto[]> {
     return this.prisma.restaurant.findMany({
       where: {
-        // Nov restoran je vidljiv gostima tek kada ima šta da se rezerviše.
+        // Nov lokal je vidljiv gostima tek kada ima bar jedan sto.
         tables: { some: { archivedAt: null } },
+        venueType,
         ...(city && { city: { equals: city, mode: 'insensitive' } }),
         ...(search && {
           OR: [
@@ -61,7 +68,7 @@ export class RestaurantsService {
       select: RESTAURANT_FIELDS,
     });
     if (!restaurant) {
-      throw new NotFoundException('Restoran ne postoji');
+      throw new NotFoundException('Lokal ne postoji');
     }
     await this.expiry.expire({ restaurantId: restaurant.id });
 

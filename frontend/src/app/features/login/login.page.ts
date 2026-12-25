@@ -10,7 +10,7 @@ import { AuthStore } from '../../core/auth/auth.store';
   template: `
     <main class="mx-auto max-w-sm px-4 py-12 sm:py-20">
       <h1 class="text-3xl font-extrabold tracking-tight text-white">Prijava za osoblje</h1>
-      <p class="mt-2 text-slate-400">Za konobare i menadžere restorana.</p>
+      <p class="mt-2 text-slate-400">Za konobare i menadžere lokala.</p>
 
       <form [formGroup]="form" (ngSubmit)="submit()" class="mt-8 space-y-5" novalidate>
         <div>
@@ -41,9 +41,9 @@ import { AuthStore } from '../../core/auth/auth.store';
         </button>
       </form>
       <p class="mt-8 text-slate-400">
-        Imaš restoran, a nemaš nalog?
+        Imaš lokal, a nemaš nalog?
         <a routerLink="/register" class="font-semibold text-slate-100 underline underline-offset-4"
-          >Otvori restoran</a
+          >Otvori lokal</a
         >
       </p>
     </main>

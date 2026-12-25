@@ -71,13 +71,15 @@ import { TableActions } from './table-actions';
               (picked)="store.selectTable($event)"
             />
             <div class="flex flex-wrap items-center justify-between gap-3">
-              <app-status-legend />
+              <app-status-legend [liveOnly]="liveOnly()" />
               <p role="status" class="font-semibold text-white">{{ store.message() }}</p>
             </div>
           </section>
 
           <section aria-labelledby="today-title">
-            <h2 id="today-title" class="text-lg font-bold text-white">Današnje rezervacije</h2>
+            <h2 id="today-title" class="text-lg font-bold text-white">
+              {{ liveOnly() ? 'Današnji gosti' : 'Današnje rezervacije' }}
+            </h2>
             @if (store.groups().active.length > 0) {
               <app-reservation-list
                 class="mt-2 block"
@@ -85,7 +87,13 @@ import { TableActions } from './table-actions';
                 (picked)="store.selectReservation($event)"
               />
             } @else {
-              <p class="mt-3 text-slate-400">Nema više rezervacija za danas.</p>
+              <p class="mt-3 text-slate-400">
+                {{
+                  liveOnly()
+                    ? 'Trenutno nema gostiju za stolom.'
+                    : 'Nema više rezervacija za danas.'
+                }}
+              </p>
             }
             @if (store.groups().past.length > 0) {
               <details class="mt-4">
@@ -119,6 +127,7 @@ export class StaffDashboardPage {
   private readonly nowIso = computed(() => new Date(this.clock.now()).toISOString());
   protected readonly clockTime = computed(() => formatTime(this.nowIso()));
   protected readonly today = computed(() => formatLongDate(this.nowIso()));
+  protected readonly liveOnly = computed(() => this.store.hours()?.bookingMode === 'LIVE_ONLY');
   protected readonly zoneName = computed(
     () => this.store.zones().find((z) => z.id === this.store.activeZoneId())?.name ?? '',
   );

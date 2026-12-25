@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Restaurant } from '../../core/models/api.models';
 import { RestaurantImage } from '../../shared/restaurant-image';
@@ -15,7 +15,14 @@ import { RestaurantImage } from '../../shared/restaurant-image';
       <app-restaurant-image class="aspect-[5/2] w-full" [name]="r.name" [imageUrl]="r.imageUrl" />
       <div class="flex flex-1 flex-col p-6">
         <h2 class="text-xl font-bold text-white">{{ r.name }}</h2>
-        <p class="mt-1 text-slate-300">{{ r.address }}, {{ r.city }}</p>
+        @if (liveOnly()) {
+          <p class="mt-2 flex items-center gap-2 font-semibold text-emerald-300">
+            <span class="size-2.5 rounded-full bg-emerald-400"></span>Uživo slobodni stolovi
+          </p>
+        } @else {
+          <p class="mt-2 font-semibold text-sky-300">Prima rezervacije</p>
+        }
+        <p class="mt-2 text-slate-300">{{ r.address }}, {{ r.city }}</p>
         @if (r.description) {
           <p class="mt-4 text-pretty text-slate-400">{{ r.description }}</p>
         }
@@ -23,7 +30,7 @@ import { RestaurantImage } from '../../shared/restaurant-image';
           <span class="text-slate-300 tabular-nums">{{ r.openingTime }}–{{ r.closingTime }}</span>
           <span
             class="font-semibold text-slate-100 underline decoration-slate-600 underline-offset-4 transition-colors group-hover:decoration-slate-100"
-            >Izaberi sto</span
+            >{{ liveOnly() ? 'Pogledaj salu uživo' : 'Izaberi sto' }}</span
           >
         </div>
       </div>
@@ -33,4 +40,5 @@ import { RestaurantImage } from '../../shared/restaurant-image';
 })
 export class RestaurantCard {
   readonly restaurant = input.required<Restaurant>();
+  protected readonly liveOnly = computed(() => this.restaurant().bookingMode === 'LIVE_ONLY');
 }

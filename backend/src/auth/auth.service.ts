@@ -52,7 +52,7 @@ export class AuthService {
     }
     if (account.deactivatedAt) {
       throw new ForbiddenException(
-        'Nalog je deaktiviran. Obrati se administratoru restorana.',
+        'Nalog je deaktiviran. Obrati se administratoru lokala.',
       );
     }
     return this.createSession(account);
@@ -71,7 +71,7 @@ export class AuthService {
   private async createSession(account: Account): Promise<LoginResponseDto> {
     const user = toStaffUser(account);
     if (!user) {
-      throw new ForbiddenException('Ovaj nalog nije povezan sa restoranom');
+      throw new ForbiddenException('Ovaj nalog nije povezan sa lokalom');
     }
 
     const payload: TokenPayload = { sub: user.id };

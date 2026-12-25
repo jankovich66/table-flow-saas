@@ -50,6 +50,19 @@ export class BookingStore implements OnDestroy {
       if (timeIsUp && !this.submitting()) untracked(() => this.expire());
     });
 
+    // Vlasnik je u međuvremenu isključio rezervacije; server je već oslobodio sto.
+    effect(() => {
+      if (!this.floor.live()) return;
+      untracked(() => {
+        const { step } = this.current();
+        if (step === 'confirmed' || (step === 'idle' && !this.lockError())) return;
+        this.clearSaved();
+        this.submitting.set(false);
+        this.current.set({ step: 'idle' });
+        this.lockError.set('Lokal je upravo prestao da prima rezervacije. Sto nije rezervisan.');
+      });
+    });
+
     effect(() => {
       const saved = this.pendingRestore();
       if (saved && this.floor.ready()) untracked(() => this.restore(saved));

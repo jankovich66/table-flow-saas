@@ -106,7 +106,7 @@ import { TableInspector } from './table-inspector';
               />
             } @else {
               <p class="text-slate-400">
-                Restoran još nema zone. Dodaj prvu da bi rasporedio stolove.
+                Lokal još nema zone. Dodaj prvu da bi rasporedio stolove.
               </p>
             }
             <p role="status" class="min-h-6 font-semibold text-white">{{ status() }}</p>

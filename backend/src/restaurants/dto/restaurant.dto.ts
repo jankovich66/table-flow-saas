@@ -1,6 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { LayoutFixtureDto } from '../../floor-layout/dto/floor-layout.dto';
-import { TableShape } from '../../generated/prisma/enums';
+import {
+  BookingMode,
+  TableShape,
+  VenueType,
+} from '../../generated/prisma/enums';
 import { TableStatus } from '../../reservations/table-status';
 
 export class RestaurantDto {
@@ -36,6 +40,12 @@ export class RestaurantDto {
 
   @ApiProperty({ type: String, nullable: true })
   imageUrl!: string | null;
+
+  @ApiProperty({ enum: VenueType, enumName: 'VenueType' })
+  venueType!: VenueType;
+
+  @ApiProperty({ enum: BookingMode, enumName: 'BookingMode' })
+  bookingMode!: BookingMode;
 }
 
 export class FloorZoneDto {

@@ -101,6 +101,8 @@ export class TableShapeComponent {
   readonly interactive = input(true);
   /** Osoblje može da izabere i zauzet sto. */
   readonly staffMode = input(false);
+  /** Vreme oslobađanja je procena: "~18:40" umesto "do 18:40". */
+  readonly approximate = input(false);
   /** Editor: sto se preklapa ili izlazi sa platna. */
   readonly invalid = input(false);
   readonly picked = output<TableAvailability>();
@@ -137,18 +139,22 @@ export class TableShapeComponent {
     if (status === 'HELD') {
       return expiresAt ? formatCountdown(Date.parse(expiresAt) - this.clock.now()) : 'čeka';
     }
-    return occupiedUntil ? `do ${formatTime(occupiedUntil)}` : 'zauzet';
+    return occupiedUntil
+      ? `${this.approximate() ? '~' : 'do '}${formatTime(occupiedUntil)}`
+      : 'zauzet';
   });
 
   /** Bez odbrojavanja, da čitač ekrana ne najavljuje svaku sekundu. */
   protected readonly label = computed(() => {
     const { tableNumber, capacity, status, occupiedUntil } = this.table();
-    const until = occupiedUntil ? ` do ${formatTime(occupiedUntil)}` : '';
+    const until = occupiedUntil
+      ? ` ${this.approximate() ? 'oko' : 'do'} ${formatTime(occupiedUntil)}`
+      : '';
     const text = {
       FREE: this.tooSmall() ? 'premali za izabrani broj osoba' : 'slobodan',
       HELD: this.mine() && !this.staffMode() ? 'zaključan za tebe' : 'privremeno zaključan',
-      RESERVED: `rezervisan${until}`,
-      OCCUPIED: `zauzet${until}`,
+      RESERVED: 'rezervisan' + (occupiedUntil ? ` do ${formatTime(occupiedUntil)}` : ''),
+      OCCUPIED: this.approximate() ? `zauzet, oslobađa se${until}` : `zauzet${until}`,
     }[status];
     return `Sto ${tableNumber}, ${capacity} mesta, ${text}`;
   });

@@ -16,6 +16,17 @@ enum UserRole {
   GUEST
 }
 
+enum VenueType {
+  RESTAURANT
+  CAFE
+}
+
+enum BookingMode {
+  RESERVATIONS_AND_LIVE
+  /// Bez rezervacija: gosti samo vide slobodne stolove
+  LIVE_ONLY
+}
+
 enum TableShape {
   ROUND
   RECTANGLE
@@ -72,6 +83,8 @@ model Restaurant {
   /// Trajanje rezervacije kada zahtev ne navede drugo
   defaultReservationDurationMinutes Int               @default(120)
   imageUrl                          String?
+  venueType                         VenueType         @default(RESTAURANT)
+  bookingMode                       BookingMode       @default(RESERVATIONS_AND_LIVE)
   users                             User[]
   zones                             FloorZone[]
   tables                            RestaurantTable[]

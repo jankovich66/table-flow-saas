@@ -126,7 +126,7 @@ describe('Radno vreme (e2e)', () => {
 
   it('odbija termin pre otvaranja, prihvata tačno od otvaranja', async () => {
     const early = await hold(at(DAY, '08:45')).expect(400);
-    expect(messageOf(early)).toBe('Restoran radi od 09:00 do 23:00');
+    expect(messageOf(early)).toBe('Lokal radi od 09:00 do 23:00');
     await hold(at(DAY, '09:00')).expect(201);
   });
 
@@ -182,9 +182,7 @@ describe('Radno vreme (e2e)', () => {
   it('produžava tačno do zatvaranja, ali ne preko', async () => {
     const { id } = await seat(at(DAY, '20:30'), at(DAY, '22:30'));
     const refused = await extend(id, 60).expect(409);
-    expect(messageOf(refused)).toBe(
-      'Ne može duže: restoran se zatvara u 23:00',
-    );
+    expect(messageOf(refused)).toBe('Ne može duže: lokal se zatvara u 23:00');
     await extend(id, 30).expect(200);
     await extend(id, 30).expect(409);
   });
@@ -215,6 +213,6 @@ describe('Radno vreme (e2e)', () => {
       closingTime: localTime(300),
     });
     const closed = await walkIn(15).expect(400);
-    expect(messageOf(closed)).toContain('Restoran radi od');
+    expect(messageOf(closed)).toContain('Lokal radi od');
   });
 });

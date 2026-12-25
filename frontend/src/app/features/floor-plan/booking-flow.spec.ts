@@ -31,6 +31,8 @@ const availability: RestaurantAvailability = {
     lastSeatingTime: null,
     defaultReservationDurationMinutes: 120,
     imageUrl: null,
+    venueType: 'RESTAURANT',
+    bookingMode: 'RESERVATIONS_AND_LIVE',
   },
   startTime: START,
   endTime: END,
@@ -122,6 +124,64 @@ describe('Plan sale i rezervacija', () => {
     booking = TestBed.inject(BookingStore);
     floor.open('test', { date: '2027-01-15', time: '19:00' });
     answerAvailability();
+  });
+
+  describe('lokal bez rezervacija', () => {
+    const liveData: RestaurantAvailability = {
+      ...availability,
+      restaurant: { ...availability.restaurant, venueType: 'CAFE', bookingMode: 'LIVE_ONLY' },
+      startTime: '2027-01-15T12:00:00.000Z',
+      endTime: '2027-01-15T12:15:00.000Z',
+    };
+
+    it('učitava sadašnje stanje umesto izabranog termina', () => {
+      floor.refresh();
+      answerAvailability(liveData);
+      expect(floor.live()).toBeTrue();
+      // Stari podaci su za termin, pa se ne prikazuju kao sadašnji.
+      expect(floor.ready()).toBeFalse();
+
+      const { params } = http.expectOne((r) => isAvailability(r)).request;
+      expect(params.get('durationMinutes')).toBe('15');
+      expect(Math.abs(Date.parse(params.get('dateTime')!) - Date.now())).toBeLessThan(5000);
+    });
+
+    it('svaki događaj osvežava salu, a sto ne može da se zaključa', () => {
+      floor.refresh();
+      answerAvailability(liveData);
+      answerAvailability(liveData);
+      expect(floor.ready()).toBeTrue();
+      booking.lock(floor.tables()[0]);
+      http.expectNone((r) => r.url.endsWith('/hold'));
+
+      messages.next({ type: 'changed', event });
+      answerAvailability({
+        ...liveData,
+        tables: [{ ...liveData.tables[0], status: 'OCCUPIED', occupiedUntil: END }],
+      });
+      expect(status()).toBe('OCCUPIED');
+    });
+
+    it('isključivanje rezervacija prekida započetu, uz objašnjenje', () => {
+      lockTable();
+      messages.next({ type: 'reload' });
+      answerAvailability(liveData);
+      expect(booking.active()).toBeFalse();
+      expect(booking.lockError()).toContain('prestao da prima rezervacije');
+      http.expectNone((r) => r.url.endsWith('/release'));
+    });
+
+    it('uključivanje rezervacija vraća izbor termina', () => {
+      floor.refresh();
+      answerAvailability(liveData);
+      answerAvailability(liveData);
+      messages.next({ type: 'reload' });
+      answerAvailability();
+      answerAvailability();
+      expect(floor.live()).toBeFalse();
+      expect(floor.ready()).toBeTrue();
+      expect(floor.bookable()).toBeTrue();
+    });
   });
 
   describe('radno vreme', () => {

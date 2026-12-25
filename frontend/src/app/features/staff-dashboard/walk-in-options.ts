@@ -1,7 +1,12 @@
+import { VenueType } from '../../core/models/api.models';
 import { checkOpeningHours, closingAfter } from '../../core/time/opening-hours';
 import { BookingRules } from '../../core/time/slot-options';
 
-const DURATIONS = [60, 90];
+export interface WalkInRules extends BookingRules {
+  venueType: VenueType;
+}
+
+const DURATIONS: Record<VenueType, number[]> = { RESTAURANT: [60, 90], CAFE: [30, 60, 90] };
 /** Najkraće trajanje koje server prihvata. */
 const MIN_MINUTES = 15;
 const MINUTE_MS = 60_000;
@@ -25,7 +30,7 @@ export interface WalkInOptions {
 export function walkInOptions(
   now: number,
   nextStart: string | null,
-  rules: BookingRules,
+  rules: WalkInRules,
 ): WalkInOptions {
   const start = new Date(now);
   const problem = checkOpeningHours(rules, start, start);
@@ -33,7 +38,10 @@ export function walkInOptions(
   const closesAt = closingAfter(rules, start)?.getTime() ?? Infinity;
   const limit = Math.min(nextStart ? Date.parse(nextStart) : Infinity, closesAt);
   const free = refusal ? 0 : Math.floor((limit - now - LATENCY_MS) / MINUTE_MS);
-  const durations = new Set([...DURATIONS, rules.defaultReservationDurationMinutes]);
+  const durations = new Set([
+    ...DURATIONS[rules.venueType],
+    rules.defaultReservationDurationMinutes,
+  ]);
   const fixed = [...durations]
     .sort((a, b) => a - b)
     .map((minutes) => ({

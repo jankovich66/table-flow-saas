@@ -1,7 +1,7 @@
-import { BookingRules } from '../../core/time/slot-options';
-import { walkInOptions } from './walk-in-options';
+import { walkInOptions, WalkInRules } from './walk-in-options';
 
-const nonStop: BookingRules = {
+const nonStop: WalkInRules = {
+  venueType: 'RESTAURANT',
   openingTime: '00:00',
   closingTime: '00:00',
   lastSeatingTime: null,
@@ -65,5 +65,14 @@ describe('walkInOptions', () => {
   it('nudi i podrazumevano trajanje restorana', () => {
     const rules = { ...nonStop, defaultReservationDurationMinutes: 75 };
     expect(walkInOptions(NOW, null, rules).fixed.map((o) => o.minutes)).toEqual([60, 75, 90]);
+  });
+
+  it('kafić nudi i kratko sedenje', () => {
+    const cafe = {
+      ...nonStop,
+      venueType: 'CAFE' as const,
+      defaultReservationDurationMinutes: 60,
+    };
+    expect(walkInOptions(NOW, null, cafe).fixed.map((o) => o.minutes)).toEqual([30, 60, 90]);
   });
 });

@@ -1,6 +1,6 @@
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { catchError, map, of, Subject, switchMap } from 'rxjs';
+import { catchError, filter, interval, map, of, Subject, switchMap } from 'rxjs';
 import { errorMessage, errorStatus } from '../../core/api/api-error';
 import { RestaurantsApi } from '../../core/api/restaurants.api';
 import {
@@ -17,6 +17,10 @@ import { classifyEvent } from './slot-event';
 /** Najmanji razmak između osvežavanja zbog isteklih zaključavanja. */
 const EXPIRY_REFRESH_MS = 5000;
 const MINUTE_MS = 60_000;
+/** Prikaz uživo gleda samo naredne minute, kao i konobarski panel. */
+const LIVE_WINDOW_MINUTES = 15;
+/** Gostima ističe vreme i kada niko ništa ne menja. */
+const LIVE_REFRESH_MS = 30_000;
 
 /** Stanje plana sale za izabrani termin. */
 @Injectable()
@@ -39,6 +43,8 @@ export class FloorPlanStore {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly notFound = signal(false);
+  /** Lokal bez rezervacija: prikazuje se sala u ovom trenutku, ne izabrani termin. */
+  readonly live = signal(false);
   readonly connection = this.realtime.status;
 
   readonly slotStart = computed(() => toInstant(this.slot()));
@@ -55,13 +61,16 @@ export class FloorPlanStore {
   });
   readonly bookable = computed(() => {
     const restaurant = this.restaurant();
-    return !!restaurant && isBookable(restaurant, this.slot(), this.minute());
+    return !!restaurant && !this.live() && isBookable(restaurant, this.slot(), this.minute());
   });
 
   /** Da li prikazani stolovi zaista odgovaraju izabranom terminu. */
   readonly ready = computed(() => {
     const loaded = this.availability();
-    return !!loaded && Date.parse(loaded.startTime) === Date.parse(this.slotStart());
+    if (!loaded) return false;
+    return this.live()
+      ? loaded.restaurant.bookingMode === 'LIVE_ONLY'
+      : Date.parse(loaded.startTime) === Date.parse(this.slotStart());
   });
 
   /** Zone po redosledu stolova: zona sa stolom 1 je prva. */
@@ -87,15 +96,19 @@ export class FloorPlanStore {
   constructor() {
     this.reload$
       .pipe(
-        switchMap(() =>
-          this.api.availability(this.slug, this.slotStart()).pipe(
-            map((data) => ({ data, error: null })),
-            catchError((error: unknown) => of({ data: null, error })),
-          ),
-        ),
+        switchMap(() => {
+          const live = this.live();
+          const request = live
+            ? this.api.availability(this.slug, new Date().toISOString(), LIVE_WINDOW_MINUTES)
+            : this.api.availability(this.slug, this.slotStart());
+          return request.pipe(
+            map((data) => ({ data, live, error: null })),
+            catchError((error: unknown) => of({ data: null, live, error })),
+          );
+        }),
         takeUntilDestroyed(),
       )
-      .subscribe(({ data, error }) => {
+      .subscribe(({ data, live, error }) => {
         this.loading.set(false);
         if (!data) {
           this.notFound.set(errorStatus(error) === 404);
@@ -103,10 +116,25 @@ export class FloorPlanStore {
           return;
         }
         this.error.set(null);
+        const liveOnly = data.restaurant.bookingMode === 'LIVE_ONLY';
+        if (liveOnly !== live) {
+          // Odgovor je za pogrešan režim: učitava se ponovo pre prikaza.
+          this.live.set(liveOnly);
+          this.slotIsGuess = true;
+          this.refresh();
+          return;
+        }
         this.availability.set(data);
         this.watch(data.restaurant.id);
         this.skipClosedHours();
       });
+
+    interval(LIVE_REFRESH_MS)
+      .pipe(
+        filter(() => this.live()),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.refresh());
 
     // Server istekle otkazuje na 30 s; ovo ih oslobađa čim odbrojavanje stigne do nule.
     effect(() => {
@@ -151,6 +179,10 @@ export class FloorPlanStore {
   }
 
   applyEvent(event: TableStatusChangedEvent): void {
+    if (this.live()) {
+      this.refresh();
+      return;
+    }
     const relevance = classifyEvent(event, this.slotStart(), this.slotEnd());
     if (relevance === 'unrelated') return;
 
@@ -167,7 +199,7 @@ export class FloorPlanStore {
   /** Početni termin je nagađanje; čim stigne radno vreme, prelazi se na prvi moguć. */
   private skipClosedHours(): void {
     const restaurant = this.restaurant();
-    if (!this.slotIsGuess || !restaurant) return;
+    if (this.live() || !this.slotIsGuess || !restaurant) return;
     this.slotIsGuess = false;
     const next = nextBookable(restaurant, this.slot(), this.minute());
     if (next && !this.bookable()) {

@@ -18,6 +18,7 @@ import { ChangeDetectionStrategy, Component, input, output } from '@angular/core
       </button>
     </div>
   `,
+  host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class Notice {

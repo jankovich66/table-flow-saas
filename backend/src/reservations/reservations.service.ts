@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { RESTAURANT_TIME_ZONE, toLocal } from '../common/local-time';
 import type { Prisma, Reservation } from '../generated/prisma/client';
-import { ReservationStatus } from '../generated/prisma/enums';
+import { BookingMode, ReservationStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { TableStatusNotifier } from '../realtime/table-status-notifier.service';
 import {
@@ -58,7 +58,7 @@ const HOURS_FIELDS = {
 
 const HOURS_MESSAGE: Record<HoursProblem, (hours: OpeningHours) => string> = {
   closed: ({ openingTime, closingTime }) =>
-    `Restoran radi od ${openingTime} do ${closingTime}`,
+    `Lokal radi od ${openingTime} do ${closingTime}`,
   'last-seating': ({ lastSeatingTime }) =>
     `Poslednji prijem gostiju je u ${lastSeatingTime}`,
   'ends-late': ({ closingTime }) =>
@@ -105,12 +105,19 @@ export class ReservationsService {
   }
 
   async confirm(id: string, dto: ConfirmReservationDto): Promise<Reservation> {
-    if (dto.guestCount !== undefined) {
-      const { tableId } = await this.findOrThrow(id);
-      const { capacity } = await this.prisma.restaurantTable.findUniqueOrThrow({
+    const { tableId } = await this.findOrThrow(id);
+    const { capacity, restaurant } =
+      await this.prisma.restaurantTable.findUniqueOrThrow({
         where: { id: tableId },
-        select: { capacity: true },
+        select: {
+          capacity: true,
+          restaurant: { select: { bookingMode: true } },
+        },
       });
+    if (restaurant.bookingMode === BookingMode.LIVE_ONLY) {
+      throw liveOnlyException();
+    }
+    if (dto.guestCount !== undefined) {
       assertCapacity(dto.guestCount, capacity);
     }
 
@@ -302,7 +309,7 @@ export class ReservationsService {
         const closing = closingAfter(hours, current.startTime);
         if (closing && endTime > closing) {
           throw new ConflictException(
-            `Ne može duže: restoran se zatvara u ${hours.closingTime}`,
+            `Ne može duže: lokal se zatvara u ${hours.closingTime}`,
           );
         }
         const conflict = await findConflict(tx, {
@@ -356,18 +363,29 @@ export class ReservationsService {
               AND "archivedAt" IS NULL
             FOR UPDATE`;
           if (!table) {
-            throw new NotFoundException('Sto ne postoji u ovom restoranu');
+            throw new NotFoundException('Sto ne postoji u ovom lokalu');
           }
           assertCapacity(guestCount, table.capacity);
 
-          const { defaultReservationDurationMinutes, ...hours } =
+          // Promena podešavanja lokala čeka da se ovaj upis završi.
+          await tx.$queryRaw`
+            SELECT "id" FROM "Restaurant"
+            WHERE "id" = ${restaurantId}::uuid FOR SHARE`;
+          const { defaultReservationDurationMinutes, bookingMode, ...hours } =
             await tx.restaurant.findUniqueOrThrow({
               where: { id: restaurantId },
               select: {
                 ...HOURS_FIELDS,
                 defaultReservationDurationMinutes: true,
+                bookingMode: true,
               },
             });
+          if (
+            status === ReservationStatus.HELD &&
+            bookingMode === BookingMode.LIVE_ONLY
+          ) {
+            throw liveOnlyException();
+          }
           const now = new Date();
           const startTime = input.startTime ?? now;
           const endTime = addMinutes(
@@ -434,7 +452,7 @@ function assertOwnRestaurant(
   staffRestaurantId: string,
 ): void {
   if (restaurantId !== staffRestaurantId) {
-    throw new ForbiddenException('Nemaš pristup ovom restoranu');
+    throw new ForbiddenException('Nemaš pristup ovom lokalu');
   }
 }
 
@@ -459,6 +477,12 @@ function findConflict(
     },
     orderBy: { startTime: 'asc' },
   });
+}
+
+function liveOnlyException(): ConflictException {
+  return new ConflictException(
+    'Ovaj lokal ne prima rezervacije. Dođi i zauzmi slobodan sto.',
+  );
 }
 
 function changedMeanwhile(): ConflictException {

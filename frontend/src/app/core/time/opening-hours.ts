@@ -71,3 +71,8 @@ function serviceWindow(hours: OpeningHours, date: string): ServiceWindow {
       : close,
   };
 }
+
+/** Prvo sledeće otvaranje posle datog trenutka. */
+export function nextOpening(hours: OpeningHours, instant: Date): Date | null {
+  return windowsAround(hours, instant).find(({ open }) => open > instant)?.open ?? null;
+}

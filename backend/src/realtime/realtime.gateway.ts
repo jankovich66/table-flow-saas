@@ -14,6 +14,10 @@ import {
   FloorLayoutUpdatedEvent,
 } from './floor-layout-updated.event';
 import {
+  RESTAURANT_UPDATED,
+  RestaurantUpdatedEvent,
+} from './restaurant-updated.event';
+import {
   TABLE_STATUS_CHANGED,
   TableStatusChangedEvent,
 } from './table-status-changed.event';
@@ -64,6 +68,12 @@ export class RealtimeGateway {
       .emit(FLOOR_LAYOUT_UPDATED, event);
   }
 
+  emitRestaurantUpdated(event: RestaurantUpdatedEvent): void {
+    this.server
+      .to(roomName(event.restaurantId))
+      .emit(RESTAURANT_UPDATED, event);
+  }
+
   private async resolveRestaurant(payload: unknown): Promise<RoomAck> {
     const { restaurantId, slug } = (payload ?? {}) as Record<string, unknown>;
     const where = isUUID(restaurantId)
@@ -81,7 +91,7 @@ export class RealtimeGateway {
     });
     return restaurant
       ? { ok: true, restaurantId: restaurant.id }
-      : { ok: false, error: 'Restoran ne postoji' };
+      : { ok: false, error: 'Lokal ne postoji' };
   }
 }
 

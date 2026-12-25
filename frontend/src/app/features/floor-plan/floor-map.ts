@@ -33,12 +33,14 @@ import { TableShapeComponent } from './table-shape';
             [mine]="table.id === mineId()"
             [interactive]="ready() && interactive()"
             [staffMode]="staffMode()"
+            [approximate]="approximate()"
             (picked)="picked.emit($event)"
           ></g>
         }
       </svg>
     </div>
   `,
+  host: { class: 'block' },
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class FloorMap {
@@ -50,5 +52,7 @@ export class FloorMap {
   readonly ready = input.required<boolean>();
   readonly interactive = input.required<boolean>();
   readonly staffMode = input(false);
+  /** Vreme oslobađanja je za goste okvirno. */
+  readonly approximate = input(false);
   readonly picked = output<TableAvailability>();
 }

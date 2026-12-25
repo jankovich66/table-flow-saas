@@ -50,7 +50,7 @@ const LAST_MINUTE_MS = 60_000;
         }
         @case ('confirmed') {
           <dl class="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-3" role="status">
-            <dt class="text-slate-400">Restoran</dt>
+            <dt class="text-slate-400">Lokal</dt>
             <dd class="text-white">{{ floor.restaurant()?.name }}</dd>
             <dt class="text-slate-400">Sto</dt>
             <dd class="text-white">{{ state.table.tableNumber }}</dd>

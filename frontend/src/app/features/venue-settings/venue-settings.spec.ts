@@ -1,0 +1,143 @@
+import { TestBed } from '@angular/core/testing';
+import { of, throwError } from 'rxjs';
+import { VenueSettingsApi } from '../../core/api/venue-settings.api';
+import { AuthStore } from '../../core/auth/auth.store';
+import { VenueSettings } from '../../core/models/api.models';
+import { createVenueForm, suggestForType, VenueForm } from '../../shared/venue-fields';
+import { upcomingWarning, VenueSettingsPage } from './venue-settings.page';
+
+const venue: VenueSettings = {
+  id: 'r1',
+  name: 'Kafana',
+  slug: 'kafana',
+  description: 'Opis',
+  address: 'Ulica 1',
+  city: 'Niš',
+  openingTime: '09:00',
+  closingTime: '23:00',
+  lastSeatingTime: '22:00',
+  defaultReservationDurationMinutes: 75,
+  imageUrl: null,
+  venueType: 'RESTAURANT',
+  bookingMode: 'RESERVATIONS_AND_LIVE',
+  upcomingReservations: 0,
+  upcomingOutsideHours: 0,
+};
+
+describe('Predlozi za vrstu lokala', () => {
+  const choose = (form: VenueForm, type: 'RESTAURANT' | 'CAFE') => {
+    form.controls.venueType.setValue(type);
+    suggestForType(form);
+    const { bookingMode, defaultReservationDurationMinutes: minutes } = form.getRawValue();
+    return [bookingMode, minutes];
+  };
+
+  it('kafić predlaže rad uživo i 60 minuta', () => {
+    const form = createVenueForm();
+    expect(choose(form, 'CAFE')).toEqual(['LIVE_ONLY', 60]);
+    expect(choose(form, 'RESTAURANT')).toEqual(['RESERVATIONS_AND_LIVE', 120]);
+  });
+
+  it('povratak na sačuvanu vrstu vraća sačuvane vrednosti', () => {
+    const form = createVenueForm(venue);
+    expect(choose(form, 'CAFE')).toEqual(['LIVE_ONLY', 60]);
+    expect(choose(form, 'RESTAURANT')).toEqual(['RESERVATIONS_AND_LIVE', 75]);
+  });
+
+  it('ne menja ono što je vlasnik sam izabrao', () => {
+    const form = createVenueForm();
+    form.controls.bookingMode.markAsDirty();
+    form.controls.defaultReservationDurationMinutes.setValue(90);
+    form.controls.defaultReservationDurationMinutes.markAsDirty();
+    expect(choose(form, 'CAFE')).toEqual(['RESERVATIONS_AND_LIVE', 90]);
+  });
+});
+
+describe('VenueSettingsPage', () => {
+  let api: jasmine.SpyObj<VenueSettingsApi>;
+  const verify = jasmine.createSpy('verify').and.returnValue(of(true));
+
+  function open() {
+    const fixture = TestBed.createComponent(VenueSettingsPage);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const type = (id: string, value: string) => {
+      const input = root.querySelector<HTMLInputElement>('#' + id)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const submit = () => {
+      root.querySelector('form')!.dispatchEvent(new Event('submit'));
+      fixture.detectChanges();
+    };
+    return { fixture, root, type, submit, page: fixture.componentInstance };
+  }
+
+  beforeEach(() => {
+    verify.calls.reset();
+    api = jasmine.createSpyObj<VenueSettingsApi>('VenueSettingsApi', ['get', 'update']);
+    api.get.and.returnValue(of(venue));
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: VenueSettingsApi, useValue: api },
+        { provide: AuthStore, useValue: { verify } },
+      ],
+    });
+  });
+
+  it('čuva izmene, a ispražnjena polja briše', () => {
+    api.update.and.returnValue(of({ ...venue, name: 'Nova', description: null }));
+    const { root, type, submit, page } = open();
+    expect(root.querySelector<HTMLSelectElement>('#duration')!.selectedOptions[0].text).toContain(
+      '75',
+    );
+    type('restaurant-name', 'Nova');
+    type('description', ' ');
+    type('last-seating', '');
+    submit();
+
+    const [sent] = api.update.calls.mostRecent().args;
+    expect(sent).toEqual(
+      jasmine.objectContaining({
+        name: 'Nova',
+        description: null,
+        lastSeatingTime: null,
+        imageUrl: null,
+        defaultReservationDurationMinutes: 75,
+      }),
+    );
+    expect(root.textContent).toContain('Podešavanja su sačuvana.');
+    expect(verify).toHaveBeenCalled();
+    expect(page.confirmDiscard()).toBeTrue();
+  });
+
+  it('greška servera ostavlja unete izmene', () => {
+    api.update.and.returnValue(throwError(() => new Error('x')));
+    const ask = spyOn(window, 'confirm').and.returnValue(false);
+    const { root, type, submit, page } = open();
+    type('restaurant-name', 'Nova');
+    submit();
+    const input = root.querySelector<HTMLInputElement>('#restaurant-name')!;
+    expect(input.value).toBe('Nova');
+    expect(input.disabled).toBeFalse();
+    expect(root.querySelector('[role=alert]')).not.toBeNull();
+    expect(page.confirmDiscard()).toBeFalse();
+    expect(ask).toHaveBeenCalled();
+  });
+
+  it('ne šalje neispravan obrazac', () => {
+    const { type, submit } = open();
+    type('restaurant-name', '  ');
+    submit();
+    expect(api.update).not.toHaveBeenCalled();
+  });
+
+  it('upozorava na ranije potvrđene rezervacije', () => {
+    expect(upcomingWarning({ ...venue, upcomingReservations: 3 })).toBeNull();
+    expect(upcomingWarning({ ...venue, upcomingOutsideHours: 2 })).toContain('2');
+    expect(
+      upcomingWarning({ ...venue, bookingMode: 'LIVE_ONLY', upcomingReservations: 3 }),
+    ).toContain('3');
+  });
+});

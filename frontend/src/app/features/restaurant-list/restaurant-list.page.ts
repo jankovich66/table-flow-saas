@@ -9,7 +9,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { errorMessage } from '../../core/api/api-error';
 import { RestaurantsApi } from '../../core/api/restaurants.api';
-import { Restaurant } from '../../core/models/api.models';
+import { Restaurant, VenueType } from '../../core/models/api.models';
 import { Notice } from '../../shared/notice';
 import { RestaurantCard } from './restaurant-card';
 import { filterRestaurants } from './restaurant-filter';
@@ -20,13 +20,35 @@ import { filterRestaurants } from './restaurant-filter';
   template: `
     <main class="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-16">
       <h1 class="text-3xl font-extrabold tracking-tight text-balance text-white sm:text-4xl">
-        Izaberi restoran, pa svoj sto
+        Izaberi lokal, pa svoj sto
       </h1>
       <p class="mt-3 max-w-2xl text-lg text-pretty text-slate-400">
-        Pogledaj plan sale uživo i rezerviši tačno onaj sto koji želiš.
+        Rezerviši tačno onaj sto koji želiš, ili pogledaj gde upravo sada ima mesta.
       </p>
 
-      <div class="mt-8 grid gap-4 sm:grid-cols-[1fr_14rem]">
+      <div
+        class="mt-8 flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-slate-900 p-1"
+        role="group"
+        aria-label="Vrsta lokala"
+      >
+        @for (tab of tabs; track tab.label) {
+          <button
+            type="button"
+            [attr.aria-pressed]="tab.value === venueType()"
+            class="h-10 rounded-md px-4 font-semibold whitespace-nowrap transition-colors"
+            [class]="
+              tab.value === venueType()
+                ? 'bg-slate-700 text-white'
+                : 'text-slate-400 hover:text-white'
+            "
+            (click)="venueType.set(tab.value)"
+          >
+            {{ tab.label }}
+          </button>
+        }
+      </div>
+
+      <div class="mt-5 grid gap-4 sm:grid-cols-[1fr_14rem]">
         <div>
           <label for="search" class="field-label">Pretraga</label>
           <input
@@ -54,7 +76,7 @@ import { filterRestaurants } from './restaurant-filter';
         @if (error(); as message) {
           <app-notice [message]="message" actionLabel="Pokušaj ponovo" (action)="load()" />
         } @else if (restaurants() === null) {
-          <div class="grid gap-5 md:grid-cols-2" role="status" aria-label="Učitavanje restorana">
+          <div class="grid gap-5 md:grid-cols-2" role="status" aria-label="Učitavanje lokala">
             @for (i of [1, 2]; track i) {
               <div class="h-96 animate-pulse rounded-2xl bg-slate-900"></div>
             }
@@ -65,7 +87,7 @@ import { filterRestaurants } from './restaurant-filter';
               <li><app-restaurant-card [restaurant]="restaurant" /></li>
             } @empty {
               <li class="text-slate-400 md:col-span-2">
-                Nema restorana za ovu pretragu.
+                Nema lokala za ovu pretragu.
                 <button
                   type="button"
                   class="font-semibold text-slate-100 underline underline-offset-4"
@@ -90,6 +112,12 @@ export class RestaurantListPage {
   protected readonly error = signal<string | null>(null);
   protected readonly search = signal('');
   protected readonly city = signal('');
+  protected readonly venueType = signal<VenueType | null>(null);
+  protected readonly tabs: { value: VenueType | null; label: string }[] = [
+    { value: null, label: 'Svi lokali' },
+    { value: 'RESTAURANT', label: 'Restorani' },
+    { value: 'CAFE', label: 'Kafići' },
+  ];
 
   protected readonly cities = computed(() =>
     [...new Set((this.restaurants() ?? []).map((r) => r.city))].sort((a, b) =>
@@ -97,7 +125,7 @@ export class RestaurantListPage {
     ),
   );
   protected readonly filtered = computed(() =>
-    filterRestaurants(this.restaurants() ?? [], this.search(), this.city()),
+    filterRestaurants(this.restaurants() ?? [], this.search(), this.city(), this.venueType()),
   );
 
   constructor() {
@@ -118,5 +146,6 @@ export class RestaurantListPage {
   protected clearFilters(): void {
     this.search.set('');
     this.city.set('');
+    this.venueType.set(null);
   }
 }

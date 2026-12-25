@@ -1,34 +1,32 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   IsDefined,
+  IsEnum,
   IsInt,
   IsNotEmpty,
-  IsOptional,
   IsString,
-  IsUrl,
   Matches,
   Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
-import { Trim } from '../../common/transforms';
+import { EmptyAs, Trim } from '../../common/transforms';
+import { IfSent } from '../../common/if-sent.decorator';
+import { BookingMode, VenueType } from '../../generated/prisma/enums';
 import {
   MAX_DURATION_MINUTES,
   MIN_DURATION_MINUTES,
   NEW_RESTAURANT_DURATION_MINUTES,
 } from '../../reservations/reservation-rules';
+import {
+  LastSeatingTime,
+  TIME,
+  VenueDescription,
+  VenueImageUrl,
+} from '../../restaurants/dto/venue-fields';
 import { NewAccountDto } from './new-account.dto';
-
-const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-
-/** Prazno polje iz forme je isto što i izostavljeno. */
-const EmptyAsMissing = () =>
-  Transform(({ value }: { value: unknown }) => {
-    const text = typeof value === 'string' ? value.trim() : value;
-    return text === '' ? undefined : text;
-  });
 
 export class NewRestaurantDto {
   @ApiProperty({ maxLength: 80, example: 'Kafana Kod Mosta' })
@@ -52,11 +50,8 @@ export class NewRestaurantDto {
   @MaxLength(120)
   address!: string;
 
-  @ApiPropertyOptional({ maxLength: 500 })
-  @EmptyAsMissing()
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
+  @VenueDescription()
+  @EmptyAs(undefined)
   description?: string;
 
   @ApiProperty({ example: '09:00' })
@@ -67,10 +62,8 @@ export class NewRestaurantDto {
   @Matches(TIME, { message: 'Kraj radnog vremena mora biti u obliku HH:mm' })
   closingTime!: string;
 
-  @ApiPropertyOptional({ example: '22:00' })
-  @EmptyAsMissing()
-  @IsOptional()
-  @Matches(TIME, { message: 'Poslednji prijem mora biti u obliku HH:mm' })
+  @LastSeatingTime()
+  @EmptyAs(undefined)
   lastSeatingTime?: string;
 
   @ApiPropertyOptional({
@@ -78,21 +71,33 @@ export class NewRestaurantDto {
     minimum: MIN_DURATION_MINUTES,
     maximum: MAX_DURATION_MINUTES,
   })
-  @IsOptional()
+  @IfSent()
   @IsInt()
   @Min(MIN_DURATION_MINUTES)
   @Max(MAX_DURATION_MINUTES)
   defaultReservationDurationMinutes?: number;
 
-  @ApiPropertyOptional({ format: 'uri', description: 'Samo https' })
-  @EmptyAsMissing()
-  @IsOptional()
-  @MaxLength(500)
-  @IsUrl(
-    { protocols: ['https'], require_protocol: true },
-    { message: 'Link slike mora biti ispravna https adresa' },
-  )
+  @VenueImageUrl()
+  @EmptyAs(undefined)
   imageUrl?: string;
+
+  @ApiPropertyOptional({
+    enum: VenueType,
+    enumName: 'VenueType',
+    default: VenueType.RESTAURANT,
+  })
+  @IfSent()
+  @IsEnum(VenueType)
+  venueType?: VenueType;
+
+  @ApiPropertyOptional({
+    enum: BookingMode,
+    enumName: 'BookingMode',
+    default: BookingMode.RESERVATIONS_AND_LIVE,
+  })
+  @IfSent()
+  @IsEnum(BookingMode)
+  bookingMode?: BookingMode;
 }
 
 export class RegisterRestaurantDto {

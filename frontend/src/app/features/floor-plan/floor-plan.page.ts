@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, OnInit } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { ClockService } from '../../core/time/clock.service';
 import { toSelection } from '../../core/time/slot';
 import { ConnectionBadge } from '../../shared/connection-badge';
 import { Notice } from '../../shared/notice';
@@ -8,6 +9,7 @@ import { BookingDrawer } from './booking-drawer';
 import { BookingStore } from './booking.store';
 import { FloorMap } from './floor-map';
 import { FloorPlanStore } from './floor-plan.store';
+import { closedNotice, LiveSummary } from './live-summary';
 import { SlotToolbar } from './slot-toolbar';
 import { StatusLegend } from './status-legend';
 import { ZoneTabs } from './zone-tabs';
@@ -22,6 +24,7 @@ const DEFAULT_MAX_PARTY = 8;
     Notice,
     BookingDrawer,
     FloorMap,
+    LiveSummary,
     RestaurantImage,
     SlotToolbar,
     StatusLegend,
@@ -34,6 +37,7 @@ const DEFAULT_MAX_PARTY = 8;
 export class FloorPlanPage implements OnInit {
   protected readonly floor = inject(FloorPlanStore);
   protected readonly booking = inject(BookingStore);
+  private readonly clock = inject(ClockService);
 
   /** Iz rute /restaurants/:slug */
   readonly slug = input.required<string>();
@@ -41,6 +45,11 @@ export class FloorPlanPage implements OnInit {
   protected readonly zoneName = computed(
     () => this.floor.zones().find((z) => z.id === this.floor.activeZoneId())?.name ?? '',
   );
+  /** Lokal bez rezervacija upravo prima goste. */
+  protected readonly open = computed(() => {
+    const restaurant = this.floor.restaurant();
+    return this.floor.live() && !!restaurant && !closedNotice(restaurant, this.clock.now());
+  });
   protected readonly maxPartySize = computed(() => {
     const capacities = this.floor.availability()?.tables.map((t) => t.capacity) ?? [];
     return capacities.length > 0 ? Math.max(...capacities) : DEFAULT_MAX_PARTY;

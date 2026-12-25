@@ -12,13 +12,16 @@ import { AuthStore } from '../core/auth/auth.store';
         class="flex min-h-14 flex-wrap items-center justify-between gap-x-3 px-4 whitespace-nowrap sm:px-6"
       >
         <a routerLink="/" class="font-extrabold tracking-tight text-white sm:text-lg">Table Flow</a>
-        <div class="flex items-center gap-3 text-sm font-semibold sm:gap-5">
+        <div class="flex flex-wrap items-center gap-x-3 text-sm font-semibold sm:gap-x-5">
           @if (auth.user()) {
             @if (auth.isAdmin()) {
               <a routerLink="/admin/floor-editor" class="py-2 text-slate-200 hover:text-white"
                 >Uredi salu</a
               >
               <a routerLink="/admin/staff" class="py-2 text-slate-200 hover:text-white">Tim</a>
+              <a routerLink="/admin/settings" class="py-2 text-slate-200 hover:text-white"
+                >Podešavanja</a
+              >
             }
             <a routerLink="/staff/dashboard" class="py-2 text-slate-200 hover:text-white"
               >Konobar panel</a
@@ -27,9 +30,7 @@ import { AuthStore } from '../core/auth/auth.store';
               Odjavi se
             </button>
           } @else {
-            <a routerLink="/register" class="py-2 text-slate-300 hover:text-white"
-              >Otvori restoran</a
-            >
+            <a routerLink="/register" class="py-2 text-slate-300 hover:text-white">Otvori lokal</a>
             <a routerLink="/login" class="py-2 text-slate-300 hover:text-white"
               >Prijava za osoblje</a
             >

@@ -5,7 +5,7 @@ import { adminGuard, guestGuard, staffGuard } from './core/auth/staff.guard';
 export const routes: Routes = [
   {
     path: '',
-    title: 'Restorani | Table Flow',
+    title: 'Lokali | Table Flow',
     loadComponent: () =>
       import('./features/restaurant-list/restaurant-list.page').then((m) => m.RestaurantListPage),
   },
@@ -23,7 +23,7 @@ export const routes: Routes = [
   },
   {
     path: 'register',
-    title: 'Otvori restoran | Table Flow',
+    title: 'Otvori lokal | Table Flow',
     canActivate: [guestGuard],
     loadComponent: () => import('./features/register/register.page').then((m) => m.RegisterPage),
   },
@@ -41,6 +41,14 @@ export const routes: Routes = [
     canDeactivate: [unsavedChangesGuard],
     loadComponent: () =>
       import('./features/floor-editor/floor-editor.page').then((m) => m.FloorEditorPage),
+  },
+  {
+    path: 'admin/settings',
+    title: 'Podešavanja | Table Flow',
+    canActivate: [adminGuard],
+    canDeactivate: [unsavedChangesGuard],
+    loadComponent: () =>
+      import('./features/venue-settings/venue-settings.page').then((m) => m.VenueSettingsPage),
   },
   {
     path: 'admin/staff',

@@ -82,5 +82,5 @@ function ownStaff(restaurantId: string, id: string) {
 }
 
 function notFound(): NotFoundException {
-  return new NotFoundException('Radnik ne postoji u ovom restoranu');
+  return new NotFoundException('Radnik ne postoji u ovom lokalu');
 }

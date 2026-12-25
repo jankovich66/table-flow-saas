@@ -215,7 +215,7 @@ export class ReservationActions {
     }
     const closesAt = this.closesAt();
     if (reasons.includes('closing') && closesAt) {
-      return `Restoran se zatvara u ${formatTime(closesAt)}.`;
+      return `Lokal se zatvara u ${formatTime(closesAt)}.`;
     }
     return reasons.includes('limit') ? 'Boravak može da traje najviše 8 sati.' : null;
   });

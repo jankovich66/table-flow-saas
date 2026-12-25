@@ -19,7 +19,9 @@ export class RestaurantsController {
   constructor(private readonly restaurants: RestaurantsService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Lista restorana, opciono po gradu ili pretrazi' })
+  @ApiOperation({
+    summary: 'Lista lokala, opciono po vrsti, gradu ili pretrazi',
+  })
   @ApiOkResponse({ type: [RestaurantDto] })
   findAll(@Query() query: ListRestaurantsQueryDto): Promise<RestaurantDto[]> {
     return this.restaurants.findAll(query);
