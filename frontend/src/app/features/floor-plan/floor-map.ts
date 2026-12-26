@@ -13,7 +13,12 @@ import { TableShapeComponent } from './table-shape';
         viewBox="0 0 800 500"
         role="group"
         [attr.aria-label]="'Plan sale: ' + zoneName()"
-        class="block h-auto w-full min-w-[580px] lg:max-h-[max(26rem,calc(100dvh-22rem))] transition-opacity duration-200 select-none"
+        class="block h-auto w-full transition-opacity duration-200 select-none"
+        [class]="
+          compact()
+            ? 'max-h-[30dvh] lg:max-h-[38dvh] xl:max-h-none'
+            : 'min-w-[580px] lg:max-h-[max(26rem,calc(100dvh-22rem))]'
+        "
         [class.opacity-40]="!ready()"
       >
         <defs>
@@ -34,6 +39,7 @@ import { TableShapeComponent } from './table-shape';
             [interactive]="ready() && interactive()"
             [staffMode]="staffMode()"
             [approximate]="approximate()"
+            [amount]="amounts()?.get(table.id) ?? null"
             (picked)="picked.emit($event)"
           ></g>
         }
@@ -54,5 +60,9 @@ export class FloorMap {
   readonly staffMode = input(false);
   /** Vreme oslobađanja je za goste okvirno. */
   readonly approximate = input(false);
+  /** Kasa: cela sala staje u svoj deo ekrana. */
+  readonly compact = input(false);
+  /** Iznosi otvorenih računa po ID-ju stola. */
+  readonly amounts = input<ReadonlyMap<string, number> | null>(null);
   readonly picked = output<TableAvailability>();
 }

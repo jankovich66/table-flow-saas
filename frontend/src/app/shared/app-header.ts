@@ -24,6 +24,7 @@ import { AuthStore } from '../core/auth/auth.store';
                 >Podešavanja</a
               >
             }
+            <a routerLink="/pos" class="py-2 text-slate-200 hover:text-white">POS Kasa</a>
             <a routerLink="/staff/dashboard" class="py-2 text-slate-200 hover:text-white"
               >Konobar panel</a
             >

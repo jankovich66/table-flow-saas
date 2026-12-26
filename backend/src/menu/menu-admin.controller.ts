@@ -9,6 +9,7 @@ import {
   Post,
   Put,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -24,6 +25,7 @@ import {
 } from '@nestjs/swagger';
 import { StaffUserDto } from '../auth/dto/auth.dto';
 import { AdminGuard, CurrentStaff } from '../auth/staff.guard';
+import { MenuUpdatedInterceptor } from './menu-updated.interceptor';
 import {
   MenuCategoryDto,
   MenuCategoryOrderDto,
@@ -40,6 +42,7 @@ import { MenuService } from './menu.service';
 @ApiUnauthorizedResponse({ description: 'Potrebna je prijava' })
 @ApiForbiddenResponse({ description: 'Potrebna je uloga ADMIN' })
 @UseGuards(AdminGuard)
+@UseInterceptors(MenuUpdatedInterceptor)
 @Controller('menu/my')
 export class MenuAdminController {
   constructor(private readonly menu: MenuService) {}

@@ -14,6 +14,10 @@ import {
   FloorLayoutUpdatedEvent,
 } from './floor-layout-updated.event';
 import {
+  POS_ORDER_UPDATED,
+  PosOrderUpdatedEvent,
+} from './pos-order-updated.event';
+import {
   RESTAURANT_UPDATED,
   RestaurantUpdatedEvent,
 } from './restaurant-updated.event';
@@ -72,6 +76,12 @@ export class RealtimeGateway {
     this.server
       .to(roomName(event.restaurantId))
       .emit(RESTAURANT_UPDATED, event);
+  }
+
+  emitPosOrderUpdated({ restaurantId }: PosOrderUpdatedEvent): void {
+    this.server
+      .to(roomName(restaurantId))
+      .emit(POS_ORDER_UPDATED, { restaurantId });
   }
 
   private async resolveRestaurant(payload: unknown): Promise<RoomAck> {

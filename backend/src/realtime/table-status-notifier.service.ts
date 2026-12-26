@@ -1,11 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import type { Reservation } from '../generated/prisma/client';
+import { OrderStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   addMinutes,
   BLOCKING_STATUSES,
 } from '../reservations/reservation-rules';
-import { computeTableState } from '../reservations/table-status';
+import { computeLiveTableState } from '../reservations/table-status';
 import { RealtimeGateway } from './realtime.gateway';
 import { TableStatusChangeReason } from './table-status-changed.event';
 
@@ -31,15 +32,24 @@ export class TableStatusNotifier {
   ): Promise<void> {
     const { restaurantId, tableId, startTime, endTime } = reservation;
     try {
-      const blocking = await this.prisma.reservation.findMany({
-        where: {
-          tableId,
-          status: { in: BLOCKING_STATUSES },
-          endTime: { gt: startTime },
-          startTime: { lt: addMinutes(endTime, CHAIN_LOOKAHEAD_MINUTES) },
-        },
-      });
-      const state = computeTableState(blocking, { startTime, endTime });
+      const [blocking, openOrders] = await Promise.all([
+        this.prisma.reservation.findMany({
+          where: {
+            tableId,
+            status: { in: BLOCKING_STATUSES },
+            endTime: { gt: startTime },
+            startTime: { lt: addMinutes(endTime, CHAIN_LOOKAHEAD_MINUTES) },
+          },
+        }),
+        this.prisma.tableOrder.count({
+          where: { tableId, status: OrderStatus.OPEN },
+        }),
+      ]);
+      const state = computeLiveTableState(
+        blocking,
+        { startTime, endTime },
+        openOrders > 0,
+      );
 
       this.gateway.emitTableStatusChanged({
         restaurantId,

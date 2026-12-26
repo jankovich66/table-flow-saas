@@ -9,7 +9,8 @@ import {
 } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MenuItem } from '../../core/models/api.models';
-import { formatWhole, MAX_PRICE_RSD, MAX_STOCK, parseWhole } from './menu-numbers';
+import { MAX_PRICE_RSD, MAX_STOCK } from './menu-numbers';
+import { formatWhole, parseWhole } from '../../shared/whole-numbers';
 import { MenuStore } from './menu.store';
 
 const text = () => new FormControl('', { nonNullable: true });

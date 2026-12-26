@@ -8,14 +8,8 @@ import {
   signal,
 } from '@angular/core';
 import { MenuItem } from '../../core/models/api.models';
-import {
-  formatWhole,
-  isOffered,
-  isSoldOut,
-  MAX_PRICE_RSD,
-  MAX_STOCK,
-  parseWhole,
-} from './menu-numbers';
+import { isOffered, isSoldOut, MAX_PRICE_RSD, MAX_STOCK } from './menu-numbers';
+import { formatWhole, parseWhole } from '../../shared/whole-numbers';
 import { MenuStore } from './menu.store';
 
 /** Red artikla: cena, zalihe i dostupnost se menjaju na licu mesta. */

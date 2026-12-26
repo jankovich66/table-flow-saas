@@ -227,7 +227,7 @@ export class FloorPlanStore {
       .subscribe((message) => {
         // Učitava se novi raspored, a posle (ponovnog) ulaska u sobu nadoknađuje se sve što je propušteno.
         if (message.type === 'changed') this.applyEvent(message.event);
-        else this.refresh();
+        else if (message.type !== 'pos') this.refresh();
       });
   }
 }

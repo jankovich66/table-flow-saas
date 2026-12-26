@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { isUniqueViolation } from '../common/prisma-errors';
 import type { Prisma } from '../generated/prisma/client';
+import { OrderStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { ReservationExpiryService } from '../reservations/reservation-expiry.service';
@@ -263,6 +264,16 @@ export class FloorLayoutService {
         .map((t) => t.tableNumber)
         .sort((a, b) => a - b)
         .join(', ');
+
+    const orders = await tx.tableOrder.findMany({
+      where: { tableId: { in: deletedIds }, status: OrderStatus.OPEN },
+      select: { tableId: true },
+    });
+    if (orders.length > 0) {
+      throw new ConflictException(
+        `Sto ima otvoren račun i ne može da se obriše: ${numberOf(new Set(orders.map((o) => o.tableId)))}`,
+      );
+    }
 
     const reserved = new Set(
       reservations

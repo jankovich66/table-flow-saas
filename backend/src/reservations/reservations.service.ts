@@ -8,7 +8,11 @@ import {
 } from '@nestjs/common';
 import { RESTAURANT_TIME_ZONE, toLocal } from '../common/local-time';
 import type { Prisma, Reservation } from '../generated/prisma/client';
-import { BookingMode, ReservationStatus } from '../generated/prisma/enums';
+import {
+  BookingMode,
+  OrderStatus,
+  ReservationStatus,
+} from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { TableStatusNotifier } from '../realtime/table-status-notifier.service';
 import {
@@ -33,6 +37,7 @@ import {
   CHECK_IN_EARLY_MINUTES,
   HOLD_MINUTES,
   MAX_DURATION_MINUTES,
+  OPEN_ORDER_BLOCK_MINUTES,
   PAST_START_TOLERANCE_MINUTES,
   SEATED_STATUSES,
 } from './reservation-rules';
@@ -50,13 +55,16 @@ interface NewReservation {
   guestPhone?: string;
 }
 
-const HOURS_FIELDS = {
+export const HOURS_FIELDS = {
   openingTime: true,
   closingTime: true,
   lastSeatingTime: true,
 } as const;
 
-const HOURS_MESSAGE: Record<HoursProblem, (hours: OpeningHours) => string> = {
+export const HOURS_MESSAGE: Record<
+  HoursProblem,
+  (hours: OpeningHours) => string
+> = {
   closed: ({ openingTime, closingTime }) =>
     `Lokal radi od ${openingTime} do ${closingTime}`,
   'last-seating': ({ lastSeatingTime }) =>
@@ -204,7 +212,7 @@ export class ReservationsService {
     assertOwnRestaurant(current.restaurantId, staffRestaurantId);
     if (!canTransition(current.status, status)) {
       throw new ConflictException(
-        `Promena statusa iz ${current.status} u ${status} nije dozvoljena`,
+        'Stanje stola se u međuvremenu promenilo. Proveri ga i pokušaj ponovo.',
       );
     }
 
@@ -218,13 +226,28 @@ export class ReservationsService {
       throw new ConflictException('Termin rezervacije još nije počeo');
     }
 
-    const [updated] = await this.prisma.reservation.updateManyAndReturn({
-      where: { id, status: current.status },
-      data: { status, expiresAt: null },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // Isti red zaključava i otvaranje računa, pa se te dve radnje ne mešaju.
+      await tx.$queryRaw`
+        SELECT "id" FROM "RestaurantTable"
+        WHERE "id" = ${current.tableId}::uuid FOR UPDATE`;
+      const openOrder = await tx.tableOrder.findFirst({
+        where: { reservationId: id, status: OrderStatus.OPEN },
+      });
+      if (openOrder) {
+        throw new ConflictException(
+          'Sto ima otvoren račun. Naplati ga ili poništi u POS kasi.',
+        );
+      }
+      const [reservation] = await tx.reservation.updateManyAndReturn({
+        where: { id, status: current.status },
+        data: { status, expiresAt: null },
+      });
+      if (!reservation) {
+        throw changedMeanwhile();
+      }
+      return reservation;
     });
-    if (!updated) {
-      throw changedMeanwhile();
-    }
     await this.notifier.notify(updated, status);
     return updated;
   }
@@ -248,6 +271,11 @@ export class ReservationsService {
         }
         if (current.endTime <= now) {
           throw new ConflictException('Termin ove rezervacije je istekao');
+        }
+        if (await findOpenOrder(tx, tableId)) {
+          throw new ConflictException(
+            'Prethodni gost ima otvoren račun. Naplati ga ili prebaci na drugi sto.',
+          );
         }
         const early = now < current.startTime;
         if (
@@ -406,6 +434,13 @@ export class ReservationsService {
           if (conflict) {
             throw overlapException(conflict);
           }
+          // Gost je ostao duže od predviđenog i još nije platio.
+          if (
+            startTime < addMinutes(now, OPEN_ORDER_BLOCK_MINUTES) &&
+            (await findOpenOrder(tx, tableId))
+          ) {
+            throw overlapException();
+          }
 
           const reservation = await tx.reservation.create({
             data: {
@@ -476,6 +511,16 @@ function findConflict(
       endTime: { gt: slot.startTime },
     },
     orderBy: { startTime: 'asc' },
+  });
+}
+
+export function findOpenOrder(
+  tx: Prisma.TransactionClient,
+  tableId: string,
+): Promise<{ id: string } | null> {
+  return tx.tableOrder.findFirst({
+    where: { tableId, status: OrderStatus.OPEN },
+    select: { id: true },
   });
 }
 

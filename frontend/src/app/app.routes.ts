@@ -35,6 +35,12 @@ export const routes: Routes = [
       import('./features/staff-dashboard/staff-dashboard.page').then((m) => m.StaffDashboardPage),
   },
   {
+    path: 'pos',
+    title: 'POS Kasa | Table Flow',
+    canActivate: [staffGuard],
+    loadComponent: () => import('./features/pos/pos.page').then((m) => m.PosPage),
+  },
+  {
     path: 'admin/floor-editor',
     title: 'Uređivanje sale | Table Flow',
     canActivate: [adminGuard],

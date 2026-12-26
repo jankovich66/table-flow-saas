@@ -11,5 +11,6 @@ import { VenueSettingsService } from './venue-settings.service';
   imports: [AuthModule, RealtimeModule, ReservationsModule],
   controllers: [RestaurantsController, VenueSettingsController],
   providers: [RestaurantsService, VenueSettingsService],
+  exports: [RestaurantsService],
 })
 export class RestaurantsModule {}

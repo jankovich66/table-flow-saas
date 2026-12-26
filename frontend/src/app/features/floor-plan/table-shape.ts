@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { TableAvailability, TableStatus } from '../../core/models/api.models';
 import { ClockService } from '../../core/time/clock.service';
+import { formatWhole } from '../../shared/whole-numbers';
 import { formatCountdown, formatTime } from '../../core/time/slot';
 import { CHAIR_DEPTH, CHAIR_WIDTH, layoutChairs } from './chair-layout';
 
@@ -53,13 +54,33 @@ const DETAIL: Record<TableStatus, string> = {
     <svg:text text-anchor="middle" y="-2" class="fill-white text-[22px] font-extrabold">
       {{ table().tableNumber }}
     </svg:text>
-    <svg:text
-      text-anchor="middle"
-      y="17"
-      [class]="'text-[13px] font-semibold tabular-nums ' + detailClass()"
-    >
-      {{ detail() }}
-    </svg:text>
+    @if (badge(); as amount) {
+      <svg:g transform="translate(0 21)">
+        <svg:rect
+          [attr.x]="-amount.width / 2"
+          y="-14"
+          [attr.width]="amount.width"
+          height="28"
+          rx="14"
+          class="fill-slate-100"
+        />
+        <svg:text
+          text-anchor="middle"
+          y="6.5"
+          class="fill-slate-950 text-[19px] font-extrabold tabular-nums"
+        >
+          {{ amount.text }}
+        </svg:text>
+      </svg:g>
+    } @else {
+      <svg:text
+        text-anchor="middle"
+        y="17"
+        [class]="'text-[13px] font-semibold tabular-nums ' + detailClass()"
+      >
+        {{ detail() }}
+      </svg:text>
+    }
   `,
   styles: `
     :host {
@@ -105,6 +126,8 @@ export class TableShapeComponent {
   readonly approximate = input(false);
   /** Editor: sto se preklapa ili izlazi sa platna. */
   readonly invalid = input(false);
+  /** Iznos otvorenog računa; 0 je račun bez stavki. */
+  readonly amount = input<number | null>(null);
   readonly picked = output<TableAvailability>();
 
   protected readonly chairWidth = CHAIR_WIDTH;
@@ -144,6 +167,13 @@ export class TableShapeComponent {
       : 'zauzet';
   });
 
+  protected readonly badge = computed(() => {
+    const amount = this.amount();
+    if (amount === null) return null;
+    const text = `${formatWhole(amount)} RSD`;
+    return { text, width: text.length * 11 + 14 };
+  });
+
   /** Bez odbrojavanja, da čitač ekrana ne najavljuje svaku sekundu. */
   protected readonly label = computed(() => {
     const { tableNumber, capacity, status, occupiedUntil } = this.table();
@@ -156,7 +186,9 @@ export class TableShapeComponent {
       RESERVED: 'rezervisan' + (occupiedUntil ? ` do ${formatTime(occupiedUntil)}` : ''),
       OCCUPIED: this.approximate() ? `zauzet, oslobađa se${until}` : `zauzet${until}`,
     }[status];
-    return `Sto ${tableNumber}, ${capacity} mesta, ${text}`;
+    const amount = this.amount();
+    const bill = amount === null ? '' : `, račun ${formatWhole(amount)} dinara`;
+    return `Sto ${tableNumber}, ${capacity} mesta, ${text}${bill}`;
   });
 
   protected pick(): void {

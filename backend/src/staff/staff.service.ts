@@ -7,7 +7,10 @@ import { hash } from 'bcrypt';
 import { NewAccountDto } from '../auth/dto/new-account.dto';
 import { STAFF_ROLES } from '../auth/dto/auth.dto';
 import { BCRYPT_ROUNDS } from '../auth/registration.service';
-import { isUniqueViolation } from '../common/prisma-errors';
+import {
+  isForeignKeyViolation,
+  isUniqueViolation,
+} from '../common/prisma-errors';
 import { UserRole } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { StaffMemberDto } from './dto/staff-member.dto';
@@ -67,9 +70,15 @@ export class StaffService {
   }
 
   async remove(restaurantId: string, id: string): Promise<void> {
-    const { count } = await this.prisma.user.deleteMany({
-      where: ownStaff(restaurantId, id),
-    });
+    const { count } = await this.prisma.user
+      .deleteMany({ where: ownStaff(restaurantId, id) })
+      .catch((error: unknown) => {
+        throw isForeignKeyViolation(error)
+          ? new ConflictException(
+              'Ovaj radnik ima račune, pa nalog ne može da se obriše. Deaktiviraj ga.',
+            )
+          : error;
+      });
     if (count === 0) {
       throw notFound();
     }

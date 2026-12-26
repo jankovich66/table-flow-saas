@@ -4,7 +4,8 @@ import { of, Subject, throwError } from 'rxjs';
 import { MenuApi } from '../../core/api/menu.api';
 import { AuthStore } from '../../core/auth/auth.store';
 import { MenuCategory, MenuItem } from '../../core/models/api.models';
-import { formatWhole, isOffered, parseWhole } from './menu-numbers';
+import { isOffered } from './menu-numbers';
+import { formatWhole, parseWhole } from '../../shared/whole-numbers';
 import { MenuPage } from './menu.page';
 import { MenuStore } from './menu.store';
 

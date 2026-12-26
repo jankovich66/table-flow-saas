@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   catchError,
   debounceTime,
+  filter,
   forkJoin,
   interval,
   map,
@@ -11,7 +12,7 @@ import {
   Subject,
   switchMap,
 } from 'rxjs';
-import { errorMessage, errorStatus } from '../../core/api/api-error';
+import { errorMessage } from '../../core/api/api-error';
 import { ReservationsApi } from '../../core/api/reservations.api';
 import { RestaurantsApi } from '../../core/api/restaurants.api';
 import { AuthStore } from '../../core/auth/auth.store';
@@ -157,7 +158,10 @@ export class StaffStore {
     if (this.restaurant) {
       this.realtime
         .watch(this.restaurant.id)
-        .pipe(takeUntilDestroyed())
+        .pipe(
+          filter(({ type }) => type !== 'pos'),
+          takeUntilDestroyed(),
+        )
         .subscribe(() => this.event$.next());
     }
 
@@ -215,7 +219,6 @@ export class StaffStore {
     this.run(
       this.reservationsApi.setStatus(reservation.id, 'SEATED'),
       `Gost je za stolom ${reservation.tableNumber}.`,
-      true,
     );
   }
 
@@ -223,7 +226,6 @@ export class StaffStore {
     this.run(
       this.reservationsApi.setStatus(reservation.id, 'NO_SHOW'),
       `Gost se nije pojavio. Sto ${reservation.tableNumber} je slobodan.`,
-      true,
     );
   }
 
@@ -231,7 +233,6 @@ export class StaffStore {
     this.run(
       this.reservationsApi.extend(reservation.id, minutes),
       ({ endTime }) => `Sto ${reservation.tableNumber} je produžen do ${formatTime(endTime)}.`,
-      true,
     );
   }
 
@@ -262,7 +263,6 @@ export class StaffStore {
   private run(
     action: Observable<Reservation>,
     success: string | ((updated: Reservation) => string),
-    explained = false,
   ): void {
     if (this.busy()) return;
     this.busy.set(true);
@@ -276,11 +276,7 @@ export class StaffStore {
       },
       error: (error: unknown) => {
         this.busy.set(false);
-        this.actionError.set(
-          errorStatus(error) === 409 && !explained
-            ? 'Stanje stola se u međuvremenu promenilo. Proveri ga i pokušaj ponovo.'
-            : errorMessage(error),
-        );
+        this.actionError.set(errorMessage(error));
         this.refresh();
       },
     });

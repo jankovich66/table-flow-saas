@@ -71,6 +71,7 @@ export class StaffController {
   @HttpCode(204)
   @ApiOperation({ summary: 'Trajno briše nalog konobara' })
   @ApiNoContentResponse()
+  @ApiConflictResponse({ description: 'Radnik ima račune' })
   @ApiNotFoundResponse({ description: 'Radnik ne postoji' })
   remove(
     @Param('id', ParseUUIDPipe) id: string,

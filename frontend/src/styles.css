@@ -59,3 +59,28 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Predračun za termalni štampač; van štampe se kopija samo meri. */
+.print-sheet {
+  position: fixed;
+  top: 0;
+  left: -200mm;
+  width: 80mm;
+}
+.print-sheet > * {
+  margin-inline: auto;
+}
+@media print {
+  html:has(body.printing-sheet),
+  body.printing-sheet {
+    min-height: 0;
+    background: white;
+    color-scheme: light;
+  }
+  body.printing-sheet > :not(.print-sheet) {
+    display: none !important;
+  }
+  .print-sheet {
+    position: static;
+  }
+}

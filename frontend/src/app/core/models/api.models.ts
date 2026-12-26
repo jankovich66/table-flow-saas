@@ -109,7 +109,8 @@ export interface TableStatusChangedEvent {
     | 'COMPLETED'
     | 'NO_SHOW'
     | 'CANCELLED'
-    | 'EXPIRED';
+    | 'EXPIRED'
+    | 'TRANSFERRED';
 }
 
 export type RoomAck = { ok: true; restaurantId: string } | { ok: false; error: string };
@@ -254,3 +255,52 @@ export type NewMenuItem = Pick<MenuItem, 'categoryId' | 'name' | 'priceRsd'> &
   Partial<Omit<MenuItem, 'id'>>;
 
 export type MenuItemChanges = Partial<Omit<MenuItem, 'id'>>;
+
+export type OrderStatus = 'OPEN' | 'PAID' | 'CANCELLED';
+export type PaymentMethod = 'CASH' | 'CARD' | 'OTHER';
+
+export interface OrderItem {
+  id: string;
+  menuItemId: string;
+  /** Naziv i cena iz trenutka kucanja. */
+  itemNameSnapshot: string;
+  unitPriceRsd: number;
+  quantity: number;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface Order {
+  id: string;
+  tableId: string;
+  tableNumber: number;
+  reservationId: string | null;
+  status: OrderStatus;
+  paymentMethod: PaymentMethod | null;
+  discountPercent: number;
+  /** Dok je OPEN zbir stavki, a posle naplate konačan iznos. */
+  totalRsd: number;
+  note: string | null;
+  openedAt: string;
+  closedAt: string | null;
+  openedBy: string;
+  closedBy: string | null;
+  items: OrderItem[];
+}
+
+export interface PosState {
+  zones: FloorZone[];
+  fixtures: FloorFixture[];
+  tables: TableAvailability[];
+  /** Zauzeća koja su u toku ili počinju uskoro. */
+  reservations: StaffReservation[];
+  orders: Order[];
+  menu: MenuCategory[];
+}
+
+export interface CloseOrderRequest {
+  paymentMethod: PaymentMethod;
+  discountPercent: number;
+  /** Server odbija naplatu ako je iznos u međuvremenu promenjen. */
+  expectedTotalRsd: number;
+}

@@ -1,0 +1,244 @@
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
+import { Order, OrderItem } from '../../core/models/api.models';
+import { formatTime } from '../../core/time/slot';
+import { formatWhole, parseWhole } from '../../shared/whole-numbers';
+import { DISCOUNTS } from './pos-view';
+import { PosStore } from './pos.store';
+
+@Component({
+  selector: 'app-order-panel',
+  template: `
+    @if (store.selectedTable(); as table) {
+      <header class="flex items-baseline justify-between gap-3">
+        <h2 class="text-2xl font-extrabold text-white">Sto {{ table.tableNumber }}</h2>
+        @if (store.order(); as order) {
+          <p class="text-sm text-slate-400">od {{ time(order.openedAt) }}, {{ order.openedBy }}</p>
+        }
+      </header>
+      @if (store.order(); as order) {
+        <ul
+          class="mt-3 min-h-24 flex-1 divide-y divide-slate-800 overflow-y-auto [scrollbar-width:thin]"
+        >
+          @for (item of order.items; track item.id) {
+            <li class="py-2">
+              <div class="flex items-start justify-between gap-3">
+                <p class="min-w-0 font-semibold break-words text-white">
+                  {{ item.itemNameSnapshot }}
+                </p>
+                <p class="font-bold whitespace-nowrap text-white tabular-nums">
+                  {{ whole(item.quantity * item.unitPriceRsd) }}
+                </p>
+              </div>
+              <div class="mt-1 flex items-center gap-1">
+                <button
+                  type="button"
+                  class="size-11 touch-manipulation rounded-lg bg-slate-800 text-xl font-bold text-white hover:bg-slate-700"
+                  [attr.aria-label]="'Smanji: ' + item.itemNameSnapshot"
+                  (click)="store.changeQuantity(order, item, -1)"
+                >
+                  −
+                </button>
+                <span class="min-w-9 text-center text-lg font-bold text-white tabular-nums">{{
+                  item.quantity
+                }}</span>
+                <button
+                  type="button"
+                  class="size-11 touch-manipulation rounded-lg bg-slate-800 text-xl font-bold text-white hover:bg-slate-700"
+                  [attr.aria-label]="'Povećaj: ' + item.itemNameSnapshot"
+                  (click)="store.changeQuantity(order, item, 1)"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  class="ml-auto h-11 rounded-lg px-2 text-sm font-semibold text-slate-300 hover:text-white"
+                  [attr.aria-label]="'Napomena: ' + item.itemNameSnapshot"
+                  [attr.aria-expanded]="noting() === item.id"
+                  (click)="noting.set(noting() === item.id ? null : item.id)"
+                >
+                  Napomena
+                </button>
+                <button
+                  type="button"
+                  class="h-11 rounded-lg px-2 text-sm font-semibold text-rose-200 hover:text-white"
+                  [attr.aria-label]="'Obriši: ' + item.itemNameSnapshot"
+                  (click)="store.removeItem(order, item)"
+                >
+                  Obriši
+                </button>
+              </div>
+              @if (noting() === item.id) {
+                <form class="mt-2 flex gap-2" (submit)="saveNote($event, order, item, note.value)">
+                  <input
+                    #note
+                    class="field"
+                    maxlength="120"
+                    autocomplete="off"
+                    placeholder="npr. bez leda"
+                    [attr.aria-label]="'Tekst napomene: ' + item.itemNameSnapshot"
+                    [value]="item.note ?? ''"
+                  />
+                  <button class="btn-secondary px-3">Sačuvaj</button>
+                </form>
+              } @else if (item.note) {
+                <p class="mt-1 text-sm break-words text-amber-200">{{ item.note }}</p>
+              }
+            </li>
+          } @empty {
+            <li class="py-4 text-slate-400">Račun je prazan. Dodirni artikal da ga dodaš.</li>
+          }
+        </ul>
+
+        <div class="mt-2 shrink-0 border-t border-slate-700 pt-3">
+          <div class="grid grid-cols-6 gap-1" role="group" aria-label="Popust">
+            @for (percent of discounts; track percent) {
+              <button
+                type="button"
+                class="h-11 rounded-lg text-sm font-semibold tabular-nums transition-colors"
+                [class]="
+                  store.discount() === percent
+                    ? 'bg-slate-100 text-slate-950'
+                    : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+                "
+                [attr.aria-pressed]="store.discount() === percent"
+                (click)="store.setDiscount(percent)"
+              >
+                {{ percent }}%
+              </button>
+            }
+            <input
+              #custom
+              class="field min-w-0 px-1 text-center tabular-nums"
+              inputmode="numeric"
+              autocomplete="off"
+              maxlength="3"
+              placeholder="%"
+              aria-label="Drugi popust u procentima"
+              [value]="isCustom() ? store.discount() : ''"
+              (keydown.enter)="custom.blur()"
+              (change)="setCustomDiscount(custom)"
+            />
+          </div>
+          @if (store.discount() > 0) {
+            <p class="mt-2 flex justify-between text-slate-300 tabular-nums">
+              <span>Popust {{ store.discount() }}% na {{ whole(order.totalRsd) }}</span>
+              <span>−{{ whole(order.totalRsd - store.total()) }}</span>
+            </p>
+          }
+          <p class="mt-2 flex items-baseline justify-between text-white">
+            <span class="font-semibold">Ukupno</span>
+            <span class="text-3xl font-extrabold tabular-nums">{{ whole(store.total()) }} RSD</span>
+          </p>
+          <button
+            type="button"
+            class="mt-3 h-14 w-full rounded-lg bg-emerald-500 text-lg font-bold text-slate-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+            [disabled]="order.items.length === 0"
+            (click)="store.openCheckout()"
+          >
+            Naplati i zatvori sto
+          </button>
+          @if (cancelling()) {
+            <div role="alert" class="mt-2 flex flex-wrap items-center gap-2">
+              <span class="flex-1 text-slate-200">Poništiti ceo račun?</span>
+              <button
+                type="button"
+                class="h-11 rounded-lg bg-rose-600 px-4 font-semibold text-white hover:bg-rose-500"
+                (click)="store.cancelOrder(order)"
+              >
+                Da, poništi
+              </button>
+              <button type="button" class="btn-secondary px-4" (click)="cancelling.set(false)">
+                Ne
+              </button>
+            </div>
+          } @else {
+            <div class="mt-2 flex gap-2">
+              <button
+                type="button"
+                class="btn-secondary flex-1 px-2"
+                (click)="store.startTransfer()"
+              >
+                Prebaci na drugi sto
+              </button>
+              @if (order.items.length === 0 || store.isAdmin()) {
+                <button
+                  type="button"
+                  class="h-11 rounded-lg px-3 font-semibold text-rose-200 hover:bg-rose-950"
+                  (click)="
+                    order.items.length === 0 ? store.cancelOrder(order) : cancelling.set(true)
+                  "
+                >
+                  Poništi
+                </button>
+              }
+            </div>
+          }
+        </div>
+      } @else if (store.busy()) {
+        <p class="mt-4 text-slate-400" role="status">Otvaranje računa…</p>
+      } @else if (table.status === 'HELD') {
+        <p class="mt-4 text-slate-300">
+          Gost upravo rezerviše ovaj sto. Sačekaj da potvrdi ili da zaključavanje istekne.
+        </p>
+      } @else if (store.waiting(); as guest) {
+        <p class="mt-4 text-slate-300">
+          Rezervisano za
+          <span class="font-semibold text-white">{{ guest.guestName ?? 'gosta' }}</span>,
+          {{ time(guest.startTime) }}–{{ time(guest.endTime) }}, osoba: {{ guest.guestCount }}.
+        </p>
+        <button type="button" class="btn-primary mt-4 h-14" (click)="store.seatGuest(guest)">
+          Gost je stigao, otvori račun
+        </button>
+      } @else {
+        <p class="mt-4 text-slate-300">Za ovaj sto nema otvorenog računa.</p>
+        <button type="button" class="btn-primary mt-4 h-14" (click)="store.pickTable(table)">
+          Otvori račun
+        </button>
+      }
+    } @else {
+      <h2 class="text-xl font-bold text-white">Izaberi sto</h2>
+      <p class="mt-2 text-slate-400">
+        Dodir na slobodan sto odmah otvara račun, a na zauzet prikazuje njegov.
+      </p>
+    }
+  `,
+  host: { class: 'flex min-h-0 flex-col' },
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class OrderPanel {
+  protected readonly store = inject(PosStore);
+  protected readonly discounts = DISCOUNTS;
+  protected readonly whole = formatWhole;
+  protected readonly time = formatTime;
+
+  private readonly orderId = computed(() => this.store.order()?.id);
+  protected readonly noting = linkedSignal<string | undefined, string | null>({
+    source: this.orderId,
+    computation: () => null,
+  });
+  protected readonly cancelling = linkedSignal({
+    source: this.orderId,
+    computation: () => false,
+  });
+  protected readonly isCustom = computed(
+    () => !DISCOUNTS.some((percent) => percent === this.store.discount()),
+  );
+
+  protected saveNote(event: Event, order: Order, item: OrderItem, note: string): void {
+    event.preventDefault();
+    this.noting.set(null);
+    this.store.setNote(order, item, note);
+  }
+
+  protected setCustomDiscount(input: HTMLInputElement): void {
+    const percent = parseWhole(input.value, 100);
+    if (percent === null) {
+      this.store.error.set('Popust mora biti ceo broj od 0 do 100.');
+      input.value = this.isCustom() ? String(this.store.discount()) : '';
+      return;
+    }
+    this.store.error.set(null);
+    this.store.setDiscount(percent);
+    if (!this.isCustom()) input.value = '';
+  }
+}

@@ -11,7 +11,8 @@ export type TableStatusChangeReason =
   | 'COMPLETED'
   | 'NO_SHOW'
   | 'CANCELLED'
-  | 'EXPIRED';
+  | 'EXPIRED'
+  | 'TRANSFERRED';
 
 /**
  * Javni događaj: namerno bez podataka o gostu i ID-ja rezervacije, jer je ID

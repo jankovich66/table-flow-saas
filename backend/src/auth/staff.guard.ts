@@ -11,7 +11,7 @@ import { UserRole } from '../generated/prisma/enums';
 import { AuthService } from './auth.service';
 import type { StaffUserDto } from './dto/auth.dto';
 
-interface StaffRequest extends Request {
+export interface StaffRequest extends Request {
   staff?: StaffUserDto;
 }
 

@@ -4,7 +4,8 @@ import { Notice } from '../../shared/notice';
 import { CategoryList } from './category-list';
 import { MenuItemForm } from './menu-item-form';
 import { MenuItemRow } from './menu-item-row';
-import { MAX_PRICE_RSD, parseWhole } from './menu-numbers';
+import { MAX_PRICE_RSD } from './menu-numbers';
+import { parseWhole } from '../../shared/whole-numbers';
 import { MenuStore } from './menu.store';
 
 @Component({

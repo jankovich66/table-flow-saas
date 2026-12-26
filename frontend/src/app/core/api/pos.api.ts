@@ -1,0 +1,48 @@
+import { HttpClient } from '@angular/common/http';
+import { inject, Injectable } from '@angular/core';
+import { Observable } from 'rxjs';
+import { environment } from '../../../environments/environment';
+import { CloseOrderRequest, Order, PosState } from '../models/api.models';
+
+/** Samo za osoblje; lokal se određuje iz prijave. */
+@Injectable({ providedIn: 'root' })
+export class PosApi {
+  private readonly http = inject(HttpClient);
+  private readonly url = `${environment.apiUrl}/pos`;
+
+  state(): Observable<PosState> {
+    return this.http.get<PosState>(`${this.url}/state`);
+  }
+
+  open(tableId: string): Observable<Order> {
+    return this.http.post<Order>(`${this.url}/tables/${tableId}/open-order`, {});
+  }
+
+  addItem(orderId: string, menuItemId: string): Observable<Order> {
+    return this.http.post<Order>(`${this.url}/orders/${orderId}/items`, { menuItemId });
+  }
+
+  updateItem(
+    orderId: string,
+    itemId: string,
+    changes: { quantity?: number; note?: string | null },
+  ): Observable<Order> {
+    return this.http.patch<Order>(`${this.url}/orders/${orderId}/items/${itemId}`, changes);
+  }
+
+  removeItem(orderId: string, itemId: string): Observable<Order> {
+    return this.http.delete<Order>(`${this.url}/orders/${orderId}/items/${itemId}`);
+  }
+
+  transfer(orderId: string, tableId: string): Observable<Order> {
+    return this.http.post<Order>(`${this.url}/orders/${orderId}/transfer`, { tableId });
+  }
+
+  close(orderId: string, request: CloseOrderRequest): Observable<Order> {
+    return this.http.post<Order>(`${this.url}/orders/${orderId}/close`, request);
+  }
+
+  cancel(orderId: string): Observable<Order> {
+    return this.http.post<Order>(`${this.url}/orders/${orderId}/cancel`, {});
+  }
+}

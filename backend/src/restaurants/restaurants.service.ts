@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { OrderStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { CHAIN_LOOKAHEAD_MINUTES } from '../realtime/table-status-notifier.service';
 import { ReservationExpiryService } from '../reservations/reservation-expiry.service';
@@ -6,7 +7,7 @@ import {
   addMinutes,
   BLOCKING_STATUSES,
 } from '../reservations/reservation-rules';
-import { computeTableState } from '../reservations/table-status';
+import { computeLiveTableState } from '../reservations/table-status';
 import {
   AvailabilityQueryDto,
   ListRestaurantsQueryDto,
@@ -114,6 +115,10 @@ export class RestaurantsService {
               expiresAt: true,
             },
           },
+          orders: {
+            where: { status: OrderStatus.OPEN },
+            select: { id: true },
+          },
         },
       }),
     ]);
@@ -124,9 +129,13 @@ export class RestaurantsService {
       endTime,
       zones,
       fixtures,
-      tables: tables.map(({ reservations, ...table }) => ({
+      tables: tables.map(({ reservations, orders, ...table }) => ({
         ...table,
-        ...computeTableState(reservations, { startTime, endTime }),
+        ...computeLiveTableState(
+          reservations,
+          { startTime, endTime },
+          orders.length > 0,
+        ),
       })),
     };
   }

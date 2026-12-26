@@ -150,11 +150,12 @@ describe('StaffStore', () => {
   });
 
   it('konflikt ostavlja panel otvoren sa objašnjenjem', () => {
-    api.setStatus.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409 })));
+    const error = { message: 'Sto ima otvoren račun.' };
+    api.setStatus.and.returnValue(throwError(() => new HttpErrorResponse({ status: 409, error })));
     store.selectTable(availability.tables[1]);
     store.finish(list[1]);
     expect(store.selectedTable()?.id).toBe('t2');
-    expect(store.actionError()).toContain('promenilo');
+    expect(store.actionError()).toContain('otvoren račun');
     expect(store.busy()).toBeFalse();
   });
 

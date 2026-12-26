@@ -7,6 +7,8 @@ export const MAX_DURATION_MINUTES = 480;
 export const HOLD_MINUTES = 5;
 /** Koliko pre početka gost može da se prijavi za sto. */
 export const CHECK_IN_EARLY_MINUTES = 15;
+/** Sto sa otvorenim računom ne prima goste u narednih ovoliko minuta. */
+export const OPEN_ORDER_BLOCK_MINUTES = 15;
 /** Tolerancija za kašnjenje zahteva i razliku satova. */
 export const PAST_START_TOLERANCE_MINUTES = 5;
 

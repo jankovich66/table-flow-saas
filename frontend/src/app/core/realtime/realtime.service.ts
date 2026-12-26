@@ -16,12 +16,15 @@ export type RealtimeMessage =
   | { type: 'joined' }
   | { type: 'changed'; event: TableStatusChangedEvent }
   /** Stolovi, zone ili podešavanja lokala su promenjeni i treba ih ponovo učitati. */
-  | { type: 'reload' };
+  | { type: 'reload' }
+  /** Računi ili cenovnik su promenjeni; zanima samo kase. */
+  | { type: 'pos' };
 
 interface ServerEvents {
   tableStatusChanged: (event: TableStatusChangedEvent) => void;
   floorLayoutUpdated: (event: FloorLayoutUpdatedEvent) => void;
   restaurantUpdated: (event: RestaurantUpdatedEvent) => void;
+  posOrderUpdated: (event: { restaurantId: string }) => void;
 }
 
 interface ClientEvents {
@@ -51,6 +54,8 @@ export class RealtimeService {
 
       socket.on('floorLayoutUpdated', () => subscriber.next({ type: 'reload' }));
       socket.on('restaurantUpdated', () => subscriber.next({ type: 'reload' }));
+
+      socket.on('posOrderUpdated', () => subscriber.next({ type: 'pos' }));
 
       return () => {
         socket.removeAllListeners();

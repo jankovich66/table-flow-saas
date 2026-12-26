@@ -1,5 +1,9 @@
 import { ReservationStatus } from '../generated/prisma/enums';
-import { SEATED_STATUSES } from './reservation-rules';
+import {
+  addMinutes,
+  OPEN_ORDER_BLOCK_MINUTES,
+  SEATED_STATUSES,
+} from './reservation-rules';
 
 export enum TableStatus {
   FREE = 'FREE',
@@ -65,6 +69,25 @@ export function computeTableState(
     occupiedUntil,
     expiresAt: expirations.length > 0 ? latest(expirations) : null,
   };
+}
+
+/**
+ * Kao computeTableState, ali sto sa otvorenim računom ostaje zauzet i kada
+ * gost ostane duže od predviđenog. Tada se ne zna kada se oslobađa.
+ */
+export function computeLiveTableState(
+  reservations: BlockingReservation[],
+  slot: TimeSlot,
+  hasOpenOrder: boolean,
+  now = new Date(),
+): TableState {
+  const state = computeTableState(reservations, slot);
+  return hasOpenOrder &&
+    state.status !== TableStatus.OCCUPIED &&
+    slot.endTime > now &&
+    slot.startTime < addMinutes(now, OPEN_ORDER_BLOCK_MINUTES)
+    ? { status: TableStatus.OCCUPIED, occupiedUntil: null, expiresAt: null }
+    : state;
 }
 
 function latest(dates: Date[]): Date {

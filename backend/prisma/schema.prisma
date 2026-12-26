@@ -52,17 +52,19 @@ enum FixtureType {
 }
 
 model User {
-  id            String      @id @default(uuid()) @db.Uuid
-  email         String      @unique
+  id            String       @id @default(uuid()) @db.Uuid
+  email         String       @unique
   passwordHash  String
   name          String
-  role          UserRole    @default(GUEST)
-  restaurantId  String?     @db.Uuid
-  restaurant    Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  role          UserRole     @default(GUEST)
+  restaurantId  String?      @db.Uuid
+  restaurant    Restaurant?  @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
   /// Deaktiviran nalog ne može da se prijavi
-  deactivatedAt DateTime?   @db.Timestamptz(3)
-  createdAt     DateTime    @default(now()) @db.Timestamptz(3)
-  updatedAt     DateTime    @updatedAt @db.Timestamptz(3)
+  deactivatedAt DateTime?    @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+  openedOrders  TableOrder[] @relation("OpenedOrders")
+  closedOrders  TableOrder[] @relation("ClosedOrders")
 
   @@index([restaurantId])
 }
@@ -91,6 +93,7 @@ model Restaurant {
   reservations                      Reservation[]
   menuCategories                    MenuCategory[]
   menuItems                         MenuItem[]
+  orders                            TableOrder[]
   createdAt                         DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt                         DateTime          @updatedAt @db.Timestamptz(3)
 
@@ -147,10 +150,14 @@ model RestaurantTable {
   restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   reservations Reservation[]
 
+  orders TableOrder[]
+
   /// Arhiviran sto se ne prikazuje, ali čuva istoriju rezervacija
   archivedAt DateTime? @db.Timestamptz(3)
 
   @@unique([restaurantId, tableNumber], where: { archivedAt: null })
+  /// Meta za strani ključ računa: sto i račun su iz istog lokala
+  @@unique([id, restaurantId])
   @@index([zoneId])
 }
 
@@ -174,6 +181,8 @@ model Reservation {
   expiresAt    DateTime?         @db.Timestamptz(3)
   createdAt    DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
+
+  orders TableOrder[]
 
   @@index([tableId, startTime, endTime])
   @@index([restaurantId, startTime])
@@ -219,6 +228,78 @@ model MenuItem {
   createdAt     DateTime     @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
 
+  orderItems TableOrderItem[]
+
   @@unique([restaurantId, sku], where: { archivedAt: null })
+  /// Meta za strani ključ stavke: artikal i račun su iz istog lokala
+  @@unique([id, restaurantId])
   @@index([categoryId])
+}
+
+enum OrderStatus {
+  OPEN
+  PAID
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  OTHER
+}
+
+/// Interni račun stola. Migracija dodatno sadrži CHECK ograničenja za iznose i
+/// za polja koja prate status.
+model TableOrder {
+  id              String           @id @default(uuid()) @db.Uuid
+  restaurantId    String           @db.Uuid
+  /// Lokal sa računima ne može da se obriše
+  restaurant      Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  tableId         String           @db.Uuid
+  table           RestaurantTable  @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: NoAction, onUpdate: NoAction)
+  /// Zauzeće stola koje se završava naplatom
+  reservationId   String?          @db.Uuid
+  reservation     Reservation?     @relation(fields: [reservationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  openedByUserId  String           @db.Uuid
+  openedBy        User             @relation("OpenedOrders", fields: [openedByUserId], references: [id], onDelete: Restrict)
+  closedByUserId  String?          @db.Uuid
+  closedBy        User?            @relation("ClosedOrders", fields: [closedByUserId], references: [id], onDelete: Restrict)
+  status          OrderStatus      @default(OPEN)
+  paymentMethod   PaymentMethod?
+  discountPercent Int              @default(0)
+  /// Dok je OPEN zbir stavki, a posle naplate konačan iznos sa popustom
+  totalRsd        Int              @default(0)
+  note            String?
+  /// Kasa je sama zauzela sto, pa ga poništavanje računa i oslobađa
+  seatedByPos     Boolean          @default(false)
+  openedAt        DateTime         @default(now()) @db.Timestamptz(3)
+  closedAt        DateTime?        @db.Timestamptz(3)
+  items           TableOrderItem[]
+
+  /// Najviše jedan otvoren račun po stolu; CHECK garantuje da je closedAt
+  /// prazan tačno kada je status OPEN
+  @@unique([tableId], where: { closedAt: null })
+  @@unique([id, restaurantId])
+  @@index([restaurantId, status, openedAt])
+  @@index([reservationId])
+}
+
+/// Naziv i cena su prepisani u trenutku kucanja.
+model TableOrderItem {
+  id               String     @id @default(uuid()) @db.Uuid
+  orderId          String     @db.Uuid
+  restaurantId     String     @db.Uuid
+  order            TableOrder @relation(fields: [orderId, restaurantId], references: [id, restaurantId], onDelete: Cascade, onUpdate: NoAction)
+  menuItemId       String     @db.Uuid
+  menuItem         MenuItem   @relation(fields: [menuItemId, restaurantId], references: [id, restaurantId], onDelete: NoAction, onUpdate: NoAction)
+  itemNameSnapshot String
+  unitPriceRsd     Int
+  quantity         Int
+  /// Koliko je ova stavka skinula sa zaliha; toliko se i vraća
+  stockDeducted    Int        @default(0)
+  note             String?
+  createdAt        DateTime   @default(now()) @db.Timestamptz(3)
+
+  @@index([orderId])
+  @@index([menuItemId])
 }
