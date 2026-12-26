@@ -59,6 +59,8 @@ model User {
   role          UserRole     @default(GUEST)
   restaurantId  String?      @db.Uuid
   restaurant    Restaurant?  @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  /// HMAC PIN-a za kasu; prazno dok ga vlasnik ne postavi
+  posPinHash    String?
   /// Deaktiviran nalog ne može da se prijavi
   deactivatedAt DateTime?    @db.Timestamptz(3)
   createdAt     DateTime     @default(now()) @db.Timestamptz(3)
@@ -66,6 +68,7 @@ model User {
   openedOrders  TableOrder[] @relation("OpenedOrders")
   closedOrders  TableOrder[] @relation("ClosedOrders")
 
+  @@unique([restaurantId, posPinHash])
   @@index([restaurantId])
 }
 
@@ -181,6 +184,8 @@ model Reservation {
   isWalkIn     Boolean           @default(false)
   /// Samo za HELD
   expiresAt    DateTime?         @db.Timestamptz(3)
+  /// Tajni deo linka kojim gost otkazuje; nastaje pri potvrdi
+  manageToken  String?           @unique
   createdAt    DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
 
@@ -253,30 +258,34 @@ enum PaymentMethod {
 /// Interni račun stola. Migracija dodatno sadrži CHECK ograničenja za iznose i
 /// za polja koja prate status.
 model TableOrder {
-  id              String           @id @default(uuid()) @db.Uuid
-  restaurantId    String           @db.Uuid
+  id               String           @id @default(uuid()) @db.Uuid
+  restaurantId     String           @db.Uuid
   /// Lokal sa računima ne može da se obriše
-  restaurant      Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
-  tableId         String           @db.Uuid
-  table           RestaurantTable  @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: NoAction, onUpdate: NoAction)
+  restaurant       Restaurant       @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  tableId          String           @db.Uuid
+  table            RestaurantTable  @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: NoAction, onUpdate: NoAction)
   /// Zauzeće stola koje se završava naplatom
-  reservationId   String?          @db.Uuid
-  reservation     Reservation?     @relation(fields: [reservationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
-  openedByUserId  String           @db.Uuid
-  openedBy        User             @relation("OpenedOrders", fields: [openedByUserId], references: [id], onDelete: Restrict)
-  closedByUserId  String?          @db.Uuid
-  closedBy        User?            @relation("ClosedOrders", fields: [closedByUserId], references: [id], onDelete: Restrict)
-  status          OrderStatus      @default(OPEN)
-  paymentMethod   PaymentMethod?
-  discountPercent Int              @default(0)
+  reservationId    String?          @db.Uuid
+  reservation      Reservation?     @relation(fields: [reservationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  openedByUserId   String           @db.Uuid
+  openedBy         User             @relation("OpenedOrders", fields: [openedByUserId], references: [id], onDelete: Restrict)
+  closedByUserId   String?          @db.Uuid
+  closedBy         User?            @relation("ClosedOrders", fields: [closedByUserId], references: [id], onDelete: Restrict)
+  status           OrderStatus      @default(OPEN)
+  paymentMethod    PaymentMethod?
+  discountPercent  Int              @default(0)
   /// Dok je OPEN zbir stavki, a posle naplate konačan iznos sa popustom
-  totalRsd        Int              @default(0)
-  note            String?
+  totalRsd         Int              @default(0)
+  note             String?
   /// Kasa je sama zauzela sto, pa ga poništavanje računa i oslobađa
-  seatedByPos     Boolean          @default(false)
-  openedAt        DateTime         @default(now()) @db.Timestamptz(3)
-  closedAt        DateTime?        @db.Timestamptz(3)
-  items           TableOrderItem[]
+  seatedByPos      Boolean          @default(false)
+  openedAt         DateTime         @default(now()) @db.Timestamptz(3)
+  closedAt         DateTime?        @db.Timestamptz(3)
+  /// Naplaćen deo podeljenog računa pokazuje na račun od kog je odvojen
+  splitFromOrderId String?          @db.Uuid
+  splitFrom        TableOrder?      @relation("SplitOrders", fields: [splitFromOrderId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  splits           TableOrder[]     @relation("SplitOrders")
+  items            TableOrderItem[]
 
   /// Najviše jedan otvoren račun po stolu; CHECK garantuje da je closedAt
   /// prazan tačno kada je status OPEN
@@ -285,6 +294,7 @@ model TableOrder {
   @@index([restaurantId, status, openedAt])
   @@index([restaurantId, closedAt])
   @@index([reservationId])
+  @@index([splitFromOrderId])
 }
 
 /// Naziv i cena su prepisani u trenutku kucanja.

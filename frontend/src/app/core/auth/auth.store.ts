@@ -14,6 +14,8 @@ export class AuthStore {
 
   readonly user = computed(() => this.session()?.user ?? null);
   readonly isAdmin = computed(() => this.user()?.role === 'ADMIN');
+  /** Stranice za administratora traže lozinku; PIN za njih nije dovoljan. */
+  readonly canManage = computed(() => this.isAdmin() && !this.user()?.posOnly);
   readonly token = computed(() => this.session()?.accessToken ?? null);
 
   login(email: string, password: string): Observable<StaffUser> {
@@ -33,6 +35,14 @@ export class AuthStore {
         tap((session) => this.store(session)),
         map(({ user }) => user),
       );
+  }
+
+  /** Drugi radnik istog lokala preuzima kasu svojim PIN-om. */
+  switchOperator(pin: string): Observable<StaffUser> {
+    return this.http.post<LoginResponse>(`${environment.apiUrl}/pos/operator`, { pin }).pipe(
+      tap((session) => this.store(session)),
+      map(({ user }) => user),
+    );
   }
 
   logout(): void {

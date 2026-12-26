@@ -17,7 +17,7 @@ export const adminGuard: CanActivateFn = () => {
   return auth.verify().pipe(
     map((valid) => {
       if (!valid) return router.createUrlTree(['/login']);
-      return auth.isAdmin() || router.createUrlTree(['/staff/dashboard']);
+      return auth.canManage() || router.createUrlTree(['/staff/dashboard']);
     }),
   );
 };

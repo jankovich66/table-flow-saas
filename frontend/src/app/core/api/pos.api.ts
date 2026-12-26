@@ -2,7 +2,14 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CloseOrderRequest, Order, PosState, Report } from '../models/api.models';
+import {
+  CloseOrderRequest,
+  Order,
+  PosState,
+  Report,
+  SplitPayRequest,
+  SplitPayResult,
+} from '../models/api.models';
 
 /** Samo za osoblje; lokal se određuje iz prijave. */
 @Injectable({ providedIn: 'root' })
@@ -50,6 +57,11 @@ export class PosApi {
 
   close(orderId: string, request: CloseOrderRequest): Observable<Order> {
     return this.http.post<Order>(`${this.url}/orders/${orderId}/close`, request);
+  }
+
+  /** Naplaćuje izabrane stavke, a ostatak ostaje na računu stola. */
+  splitPay(orderId: string, request: SplitPayRequest): Observable<SplitPayResult> {
+    return this.http.post<SplitPayResult>(`${this.url}/orders/${orderId}/split-pay`, request);
   }
 
   /** Samo za administratora; bez perioda vraća današnji radni dan. */

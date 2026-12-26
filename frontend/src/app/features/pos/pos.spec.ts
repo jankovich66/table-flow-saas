@@ -19,7 +19,7 @@ import {
 } from '../../core/models/api.models';
 import { RealtimeMessage, RealtimeService } from '../../core/realtime/realtime.service';
 import { formatTime } from '../../core/time/slot';
-import { discounted, people, searchMenu, suggestTable } from './pos-view';
+import { discounted, people, searchMenu, shortName, suggestTable } from './pos-view';
 import { PosPage } from './pos.page';
 import { PosStore } from './pos.store';
 
@@ -118,6 +118,14 @@ describe('Prikaz kase', () => {
     expect(discounted(500, 100)).toBe(0);
   });
 
+  it('skraćuje ime operatera', () => {
+    expect(['Marko Kostić', 'Ana', ' Mika  Đurić Žikić '].map(shortName)).toEqual([
+      'Marko K.',
+      'Ana',
+      'Mika Ž.',
+    ]);
+  });
+
   it('broji osobe', () => {
     expect([1, 3, 5, 12, 22].map(people)).toEqual([
       '1 osoba',
@@ -152,10 +160,14 @@ describe('POS kasa', () => {
   let restaurants: jasmine.SpyObj<RestaurantsApi>;
   let messages: Subject<RealtimeMessage>;
   let isAdmin: boolean;
+  let switchOperator: jasmine.Spy;
+  let operatorName: ReturnType<typeof signal<string>>;
   let state: PosState;
 
   beforeEach(() => {
     isAdmin = false;
+    switchOperator = jasmine.createSpy('switchOperator');
+    operatorName = signal('Marko Kostić');
     messages = new Subject();
     state = {
       zones: [{ id: 'z1', name: 'Sala' }],
@@ -185,6 +197,7 @@ describe('POS kasa', () => {
       'removeItem',
       'transfer',
       'close',
+      'splitPay',
       'cancel',
     ]);
     api.state.and.callFake(() => of(state));
@@ -202,7 +215,11 @@ describe('POS kasa', () => {
         {
           provide: AuthStore,
           useValue: {
-            user: () => ({ restaurant: { id: 'v1', name: 'Kafe Trg', slug: 'kafe-trg' } }),
+            switchOperator,
+            user: () => ({
+              name: operatorName(),
+              restaurant: { id: 'v1', name: 'Kafe Trg', slug: 'kafe-trg' },
+            }),
             isAdmin: () => isAdmin,
           },
         },
@@ -563,6 +580,76 @@ describe('POS kasa', () => {
         expect(receipt).toContain(text);
       }
       expect(button('Potvrdi naplatu')!.disabled).toBeTrue();
+    });
+
+    it('podela računa šalje izabrane količine i ostavlja ostatak na stolu', () => {
+      state.orders = [order(2, [line(2), line(1, { id: 'i2', itemNameSnapshot: 'Čaj' })])];
+      render();
+      pickTable(2);
+      click('Podeli račun');
+      expect(button('Naplati ovaj deo')!.disabled).toBeTrue();
+      const more = root.querySelector<HTMLButtonElement>('[aria-label="Više: Espreso"]')!;
+      more.click();
+      fixture.detectChanges();
+      const split = root.querySelector('app-split-bill')!;
+      expect(split.textContent).toContain('Ostaje 360 RSD');
+      split.querySelectorAll<HTMLInputElement>('input[type=radio]')[1].click();
+      fixture.detectChanges();
+
+      const rest = order(2, [line(1), line(1, { id: 'i2' })]);
+      const paid = order(2, [line(1)], { id: 'deo', status: 'PAID', paymentMethod: 'CARD' });
+      state = { ...state, orders: [rest] };
+      api.splitPay.and.returnValue(of({ paid, remaining: rest }));
+      click('Naplati ovaj deo');
+      expect(api.splitPay).toHaveBeenCalledOnceWith('o2', {
+        items: [{ orderItemId: 'i1', quantity: 1 }],
+        paymentMethod: 'CARD',
+        discountPercent: 0,
+        expectedOrderTotalRsd: 540,
+      });
+      expect(split.textContent).toContain('ostaje još 360 RSD');
+
+      click('Naplati sledećem gostu');
+      for (const label of ['Sve: Espreso', 'Sve: Čaj']) {
+        root.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)?.click();
+      }
+      root.querySelectorAll<HTMLButtonElement>('[aria-label^="Sve: "]').forEach((b) => b.click());
+      fixture.detectChanges();
+      expect(split.textContent).toContain('Ovo je ceo račun');
+    });
+
+    it('jedan komad ne može da se podeli', () => {
+      state.orders = [order(2, [line(1)])];
+      render();
+      pickTable(2);
+      expect(button('Podeli račun')!.disabled).toBeTrue();
+    });
+
+    it('PIN prebacuje operatera, a pogrešan se briše', () => {
+      render();
+      expect(root.textContent).toContain('Operater: Marko K.');
+      click('Promeni radnika (PIN)');
+      const dialog = root.querySelector('app-pin-pad dialog')!;
+      const type = (digits: string) => {
+        for (const key of digits)
+          document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+        fixture.detectChanges();
+      };
+      switchOperator.and.returnValue(refused());
+      type('1234');
+      fixture.detectChanges();
+      expect(switchOperator).toHaveBeenCalledOnceWith('1234');
+      expect(dialog.textContent).toContain('Odbijeno');
+      expect(dialog.querySelector('[role=img]')!.getAttribute('aria-label')).toContain(': 0 od');
+
+      switchOperator.and.callFake(() => {
+        operatorName.set('Ana Babić');
+        return of({});
+      });
+      type('4321');
+      fixture.detectChanges();
+      expect(root.querySelector('app-pin-pad')).toBeNull();
+      expect(root.textContent).toContain('Operater: Ana B.');
     });
 
     it('štampa kopiju samo predračuna i posle je uklanja', () => {

@@ -78,6 +78,28 @@ export interface Reservation {
   expiresAt: string | null;
 }
 
+export interface ConfirmedReservation extends Reservation {
+  /** Tajni deo linka za gosta. */
+  manageToken: string;
+}
+
+/** Rezervacija onako kako je vidi gost preko svog linka. */
+export interface ManagedReservation {
+  restaurantName: string;
+  restaurantSlug: string;
+  address: string;
+  city: string;
+  zoneName: string;
+  tableNumber: number;
+  startTime: string;
+  endTime: string;
+  guestCount: number;
+  guestName: string | null;
+  status: ReservationStatus;
+  canCancel: boolean;
+  cancelUntil: string;
+}
+
 export interface HoldRequest {
   restaurantId: string;
   tableId: string;
@@ -127,6 +149,8 @@ export interface StaffUser {
   name: string;
   role: 'ADMIN' | 'STAFF';
   restaurant: StaffRestaurant;
+  /** Prijavljen PIN-om: samo kasa i konobar panel. */
+  posOnly: boolean;
 }
 
 export interface LoginResponse {
@@ -229,6 +253,7 @@ export interface StaffMember {
   role: 'ADMIN' | 'STAFF';
   createdAt: string;
   deactivatedAt: string | null;
+  hasPin: boolean;
 }
 
 export interface MenuItem {
@@ -305,6 +330,20 @@ export interface CloseOrderRequest {
   discountPercent: number;
   /** Server odbija naplatu ako je iznos u međuvremenu promenjen. */
   expectedTotalRsd: number;
+}
+
+export interface SplitPayRequest {
+  items: { orderItemId: string; quantity: number }[];
+  paymentMethod: PaymentMethod;
+  discountPercent: number;
+  /** Zbir celog računa; ponovljen zahtev zato ne naplaćuje isti deo dvaput. */
+  expectedOrderTotalRsd: number;
+}
+
+export interface SplitPayResult {
+  paid: Order;
+  /** Ostatak na stolu; null kada je sve naplaćeno. */
+  remaining: Order | null;
 }
 
 export type PaymentTotals = Record<PaymentMethod, number>;

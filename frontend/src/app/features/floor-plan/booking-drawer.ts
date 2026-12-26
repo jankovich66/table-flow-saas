@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { formatCountdown, formatLongDate, formatTime } from '../../core/time/slot';
 import { Drawer } from '../../shared/drawer';
+import { ManageLink } from './manage-link';
 import { BookingForm } from './booking-form';
 import { BookingStore } from './booking.store';
 import { FloorPlanStore } from './floor-plan.store';
@@ -9,7 +10,7 @@ const LAST_MINUTE_MS = 60_000;
 
 @Component({
   selector: 'app-booking-drawer',
-  imports: [BookingForm, Drawer],
+  imports: [BookingForm, Drawer, ManageLink],
   template: `
     @let state = booking.state();
     <app-drawer
@@ -61,7 +62,8 @@ const LAST_MINUTE_MS = 60_000;
             <dt class="text-slate-400">Telefon</dt>
             <dd class="text-white">{{ state.reservation.guestPhone }}</dd>
           </dl>
-          <button type="button" class="btn-primary mt-8 w-full" (click)="booking.close()">
+          <app-manage-link class="mt-6" [token]="state.reservation.manageToken" />
+          <button type="button" class="btn-secondary mt-3 w-full" (click)="booking.close()">
             Gotovo
           </button>
         }

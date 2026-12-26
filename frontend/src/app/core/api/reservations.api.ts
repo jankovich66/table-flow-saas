@@ -3,8 +3,10 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import {
+  ConfirmedReservation,
   ConfirmRequest,
   HoldRequest,
+  ManagedReservation,
   Reservation,
   StaffReservation,
   WalkInRequest,
@@ -19,13 +21,25 @@ export class ReservationsApi {
     return this.http.post<Reservation>(`${this.url}/hold`, request);
   }
 
-  confirm(id: string, request: ConfirmRequest): Observable<Reservation> {
-    return this.http.post<Reservation>(`${this.url}/${id}/confirm`, request);
+  confirm(id: string, request: ConfirmRequest): Observable<ConfirmedReservation> {
+    return this.http.post<ConfirmedReservation>(`${this.url}/${id}/confirm`, request);
   }
 
   /** Gost odustaje od zaključanog stola. */
   release(id: string): Observable<Reservation> {
     return this.http.post<Reservation>(`${this.url}/${id}/release`, {});
+  }
+
+  /** Gost gleda svoju rezervaciju preko tajnog linka. */
+  managed(token: string): Observable<ManagedReservation> {
+    return this.http.get<ManagedReservation>(`${this.url}/manage/${encodeURIComponent(token)}`);
+  }
+
+  cancelManaged(token: string): Observable<ManagedReservation> {
+    return this.http.post<ManagedReservation>(
+      `${this.url}/manage/${encodeURIComponent(token)}/cancel`,
+      {},
+    );
   }
 
   /** Samo za osoblje; restoran se određuje iz prijave. */

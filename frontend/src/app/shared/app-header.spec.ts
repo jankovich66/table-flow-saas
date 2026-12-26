@@ -27,7 +27,7 @@ describe('AppHeader', () => {
         ]),
         {
           provide: AuthStore,
-          useValue: { user: signal({ id: 'u1' }), isAdmin: signal(true), logout },
+          useValue: { user: signal({ id: 'u1' }), canManage: signal(true), logout },
         },
       ],
     });

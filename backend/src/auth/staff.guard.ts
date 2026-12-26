@@ -42,6 +42,12 @@ export class AdminGuard extends StaffGuard {
         'Ova radnja je dozvoljena samo administratoru',
       );
     }
+    // Četiri cifre nisu dovoljne za izveštaje, cenovnik, tim i podešavanja.
+    if (staff.posOnly) {
+      throw new ForbiddenException(
+        'Za ovu radnju se prijavi email adresom i lozinkom',
+      );
+    }
     return true;
   }
 }

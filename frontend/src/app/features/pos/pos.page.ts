@@ -7,9 +7,11 @@ import { ZoneTabs } from '../floor-plan/zone-tabs';
 import { PosCatalog } from './catalog';
 import { Checkout } from './checkout';
 import { OrderPanel } from './order-panel';
+import { PinPad } from './pin-pad';
 import { people } from './pos-view';
 import { PosStore } from './pos.store';
 import { ReservationGuard } from './reservation-guard';
+import { SplitBill } from './split-bill';
 
 @Component({
   selector: 'app-pos-page',
@@ -19,8 +21,10 @@ import { ReservationGuard } from './reservation-guard';
     FloorMap,
     Notice,
     OrderPanel,
+    PinPad,
     PosCatalog,
     ReservationGuard,
+    SplitBill,
     ZoneTabs,
   ],
   providers: [PosStore],
@@ -29,6 +33,14 @@ import { ReservationGuard } from './reservation-guard';
       class="flex flex-col gap-3 p-3 md:h-[calc(100dvh-4.1rem)] lg:h-[calc(100dvh-3.6rem)] md:min-h-[38rem]"
       aria-label="POS Kasa"
     >
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p class="text-slate-300">
+          Operater: <strong class="text-lg text-white">{{ store.operator() }}</strong>
+        </p>
+        <button type="button" class="btn-secondary px-4" (click)="store.startSwitching()">
+          Promeni radnika (PIN)
+        </button>
+      </div>
       @if (store.loadError(); as message) {
         <app-notice [message]="message" actionLabel="Pokušaj ponovo" (action)="store.refresh()" />
       }
@@ -110,7 +122,7 @@ import { ReservationGuard } from './reservation-guard';
               [alerts]="store.moving() ? null : store.alertTimes()"
               (picked)="store.pickTable($event)"
             />
-            @if (store.error() && !store.checkingOut()) {
+            @if (store.error() && !store.checkingOut() && !store.splitting()) {
               <app-notice
                 [message]="store.error()!"
                 actionLabel="U redu"
@@ -139,6 +151,12 @@ import { ReservationGuard } from './reservation-guard';
     }
     @if (store.checkingOut()) {
       <app-checkout />
+    }
+    @if (store.splitting()) {
+      <app-split-bill />
+    }
+    @if (store.switching()) {
+      <app-pin-pad />
     }
   `,
   changeDetection: ChangeDetectionStrategy.OnPush,

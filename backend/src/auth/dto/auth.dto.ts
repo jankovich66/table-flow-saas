@@ -45,6 +45,12 @@ export class StaffUserDto {
 
   @ApiProperty({ type: StaffRestaurantDto })
   restaurant!: StaffRestaurantDto;
+
+  @ApiProperty({
+    description:
+      'Prijavljen PIN-om: samo kasa i konobar panel, bez stranica za administratora',
+  })
+  posOnly!: boolean;
 }
 
 export class LoginResponseDto {

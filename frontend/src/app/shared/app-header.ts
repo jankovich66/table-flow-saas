@@ -14,7 +14,7 @@ import { AuthStore } from '../core/auth/auth.store';
         <a routerLink="/" class="font-extrabold tracking-tight text-white sm:text-lg">Table Flow</a>
         <div class="flex flex-wrap items-center gap-x-3 text-sm font-semibold sm:gap-x-5">
           @if (auth.user()) {
-            @if (auth.isAdmin()) {
+            @if (auth.canManage()) {
               <a routerLink="/admin/floor-editor" class="py-2 text-slate-200 hover:text-white"
                 >Uredi salu</a
               >

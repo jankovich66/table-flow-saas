@@ -86,6 +86,13 @@ export function suggestTable(
 }
 
 /** 1 osoba, 3 osobe, 5 osoba, 21 osoba. */
+/** "Marko Kostić" → "Marko K.", da stane na vrh kase. */
+export function shortName(name: string): string {
+  const [first, ...rest] = name.trim().split(/\s+/);
+  const last = rest.at(-1);
+  return last ? `${first} ${[...last][0].toUpperCase()}.` : first;
+}
+
 export function people(count: number): string {
   const few = [2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100);
   return `${count} ${few ? 'osobe' : 'osoba'}`;

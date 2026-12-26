@@ -16,6 +16,14 @@ export const routes: Routes = [
       import('./features/floor-plan/floor-plan.page').then((m) => m.FloorPlanPage),
   },
   {
+    path: 'reservations/manage/:token',
+    title: 'Moja rezervacija | Table Flow',
+    loadComponent: () =>
+      import('./features/manage-reservation/manage-reservation.page').then(
+        (m) => m.ManageReservationPage,
+      ),
+  },
+  {
     path: 'login',
     title: 'Prijava za osoblje | Table Flow',
     canActivate: [guestGuard],

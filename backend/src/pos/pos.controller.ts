@@ -19,9 +19,10 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
-import { StaffUserDto } from '../auth/dto/auth.dto';
+import { LoginResponseDto, StaffUserDto } from '../auth/dto/auth.dto';
 import { CurrentStaff, StaffGuard } from '../auth/staff.guard';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import {
@@ -30,9 +31,13 @@ import {
   OpenOrderDto,
   OrderDto,
   PosStateDto,
+  SplitPayDto,
+  SplitPayResultDto,
   TransferOrderDto,
   UpdateOrderItemDto,
 } from './dto/pos.dto';
+import { SwitchOperatorDto } from './dto/switch-operator.dto';
+import { OperatorService } from './operator.service';
 import { OrderItemsService } from './order-items.service';
 import { PosTablesService } from './pos-tables.service';
 import { PosService } from './pos.service';
@@ -48,8 +53,22 @@ export class PosController {
     private readonly pos: PosService,
     private readonly tables: PosTablesService,
     private readonly items: OrderItemsService,
+    private readonly operators: OperatorService,
     private readonly gateway: RealtimeGateway,
   ) {}
+
+  @Post('operator')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'PIN-om prebacuje kasu na drugog radnika' })
+  @ApiOkResponse({ type: LoginResponseDto })
+  @ApiForbiddenResponse({ description: 'Pogrešan PIN' })
+  @ApiTooManyRequestsResponse({ description: 'Previše pogrešnih PIN-ova' })
+  switchOperator(
+    @Body() { pin }: SwitchOperatorDto,
+    @CurrentStaff() staff: StaffUserDto,
+  ): Promise<LoginResponseDto> {
+    return this.operators.switchTo(staff.restaurant.id, pin);
+  }
 
   @Get('state')
   @ApiOperation({ summary: 'Sala, otvoreni računi i cenovnik lokala' })
@@ -155,6 +174,22 @@ export class PosController {
     );
   }
 
+  @Post('orders/:orderId/split-pay')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Naplaćuje deo računa, a ostatak ostaje otvoren' })
+  @ApiOkResponse({ type: SplitPayResultDto })
+  @ApiConflictResponse({ description: 'Račun je promenjen ili već zatvoren' })
+  splitPay(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() dto: SplitPayDto,
+    @CurrentStaff() staff: StaffUserDto,
+  ): Promise<SplitPayResultDto> {
+    return this.changed(
+      staff,
+      this.pos.splitPay(staff.restaurant.id, staff.id, orderId, dto),
+    );
+  }
+
   @Post('orders/:orderId/cancel')
   @HttpCode(200)
   @ApiOperation({ summary: 'Poništava račun i vraća zalihe' })
@@ -173,12 +208,12 @@ export class PosController {
   }
 
   /** Tek posle upisa javlja svim kasama lokala da učitaju novo stanje. */
-  private async changed(
+  private async changed<T>(
     { restaurant }: StaffUserDto,
-    action: Promise<OrderDto>,
-  ): Promise<OrderDto> {
-    const order = await action;
+    action: Promise<T>,
+  ): Promise<T> {
+    const result = await action;
     this.gateway.emitPosOrderUpdated({ restaurantId: restaurant.id });
-    return order;
+    return result;
   }
 }

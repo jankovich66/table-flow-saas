@@ -32,7 +32,7 @@ import {
 } from './dto/create-reservation.dto';
 import { ExtendReservationDto } from './dto/extend-reservation.dto';
 import { ReassignTableDto } from './dto/reassign-table.dto';
-import { ReservationDto } from './dto/reservation.dto';
+import { ConfirmedReservationDto, ReservationDto } from './dto/reservation.dto';
 import {
   ListReservationsQueryDto,
   StaffReservationDto,
@@ -88,7 +88,7 @@ export class ReservationsController {
   @Post(':id/confirm')
   @HttpCode(200)
   @ApiOperation({ summary: 'Potvrđuje zaključan sto podacima gosta' })
-  @ApiOkResponse({ type: ReservationDto })
+  @ApiOkResponse({ type: ConfirmedReservationDto })
   @ApiBadRequestResponse({ description: 'Neispravni podaci ili kapacitet' })
   @ApiNotFoundResponse({ description: 'Rezervacija ne postoji' })
   @ApiConflictResponse({ description: 'Rezervacija nije u statusu HELD' })
@@ -96,7 +96,7 @@ export class ReservationsController {
   confirm(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: ConfirmReservationDto,
-  ): Promise<ReservationDto> {
+  ): Promise<ConfirmedReservationDto> {
     return this.reservations.confirm(id, dto);
   }
 

@@ -176,16 +176,27 @@ import { PosStore } from './pos.store';
             <span class="font-semibold">Ukupno</span>
             <span class="text-3xl font-extrabold tabular-nums">{{ whole(store.total()) }} RSD</span>
           </p>
-          @if (!store.alert()) {
+          <div class="mt-3 flex gap-2">
+            @if (!store.alert()) {
+              <button
+                type="button"
+                class="h-14 min-w-0 flex-1 rounded-lg bg-emerald-500 px-2 leading-tight font-bold text-slate-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+                [disabled]="order.items.length === 0"
+                (click)="store.openCheckout()"
+              >
+                Naplati i zatvori sto
+              </button>
+            }
             <button
               type="button"
-              class="mt-3 h-14 w-full rounded-lg bg-emerald-500 text-lg font-bold text-slate-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
-              [disabled]="order.items.length === 0"
-              (click)="store.openCheckout()"
+              class="btn-secondary h-14 px-3 leading-tight"
+              [class.flex-1]="store.alert()"
+              [disabled]="pieces() < 2"
+              (click)="store.openSplit()"
             >
-              Naplati i zatvori sto
+              Podeli račun
             </button>
-          }
+          </div>
           @if (cancelling()) {
             <div role="alert" class="mt-2 flex flex-wrap items-center gap-2">
               <span class="flex-1 text-slate-200">Poništiti ceo račun?</span>
@@ -270,6 +281,10 @@ export class OrderPanel {
   protected readonly time = formatTime;
   protected readonly people = people;
 
+  /** Jedan komad nema ko da podeli. */
+  protected readonly pieces = computed(() =>
+    (this.store.order()?.items ?? []).reduce((sum, { quantity }) => sum + quantity, 0),
+  );
   private readonly orderId = computed(() => this.store.order()?.id);
   protected readonly noting = linkedSignal<string | undefined, string | null>({
     source: this.orderId,

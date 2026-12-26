@@ -22,6 +22,11 @@ export class StaffApi {
     return this.http.patch<StaffMember>(`${this.url}/${id}`, { active });
   }
 
+  /** null uklanja PIN. */
+  setPin(id: string, pin: string | null): Observable<StaffMember> {
+    return this.http.patch<StaffMember>(`${this.url}/${id}/pin`, { pin });
+  }
+
   remove(id: string): Observable<void> {
     return this.http.delete<void>(`${this.url}/${id}`);
   }

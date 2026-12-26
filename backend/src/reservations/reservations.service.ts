@@ -6,6 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
 import { RESTAURANT_TIME_ZONE, toLocal } from '../common/local-time';
 import type { Prisma, Reservation } from '../generated/prisma/client';
 import {
@@ -109,7 +110,10 @@ export class ReservationsService {
     return reservation;
   }
 
-  async confirm(id: string, dto: ConfirmReservationDto): Promise<Reservation> {
+  async confirm(
+    id: string,
+    dto: ConfirmReservationDto,
+  ): Promise<Reservation & { manageToken: string }> {
     const { tableId } = await this.findOrThrow(id);
     const { capacity, restaurant } =
       await this.prisma.restaurantTable.findUniqueOrThrow({
@@ -126,6 +130,7 @@ export class ReservationsService {
       assertCapacity(dto.guestCount, capacity);
     }
 
+    const manageToken = randomBytes(32).toString('base64url');
     // Uslov je u samom UPDATE-u, da potvrda i istek ne uspeju istovremeno.
     const [confirmed] = await this.prisma.reservation.updateManyAndReturn({
       where: {
@@ -139,11 +144,12 @@ export class ReservationsService {
         guestCount: dto.guestCount,
         status: ReservationStatus.CONFIRMED,
         expiresAt: null,
+        manageToken,
       },
     });
     if (confirmed) {
       await this.notifier.notify(confirmed, 'CONFIRM');
-      return confirmed;
+      return { ...confirmed, manageToken };
     }
 
     await this.expiry.expire({ id });
@@ -591,7 +597,7 @@ function liveOnlyException(): ConflictException {
   );
 }
 
-function changedMeanwhile(): ConflictException {
+export function changedMeanwhile(): ConflictException {
   return new ConflictException(
     'Rezervacija je u međuvremenu promenjena, pokušaj ponovo',
   );

@@ -1,5 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayNotEmpty,
+  ArrayUnique,
+  IsArray,
   IsEnum,
   IsInt,
   IsOptional,
@@ -8,6 +13,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { applyDecorators } from '@nestjs/common';
 import { IfSent } from '../../common/if-sent.decorator';
@@ -106,7 +112,7 @@ export class TransferOrderDto {
   acknowledgedReservationId?: string;
 }
 
-export class CloseOrderDto {
+export class PaymentDto {
   @ApiProperty({ enum: PaymentMethod, enumName: 'PaymentMethod' })
   @IsEnum(PaymentMethod, { message: 'Izaberi način plaćanja' })
   paymentMethod!: PaymentMethod;
@@ -117,7 +123,9 @@ export class CloseOrderDto {
   @Min(0, { message: DISCOUNT_MESSAGE })
   @Max(100, { message: DISCOUNT_MESSAGE })
   discountPercent?: number;
+}
 
+export class CloseOrderDto extends PaymentDto {
   @ApiPropertyOptional({
     description:
       'Iznos koji je kasir video; naplata se odbija ako je u međuvremenu promenjen',
@@ -126,6 +134,40 @@ export class CloseOrderDto {
   @IsInt()
   @Min(0)
   expectedTotalRsd?: number;
+}
+
+export class SplitItemDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID()
+  orderItemId!: string;
+
+  @ApiProperty({ minimum: 1, maximum: MAX_QUANTITY })
+  @IsInt({ message: QUANTITY_MESSAGE })
+  @Min(1, { message: QUANTITY_MESSAGE })
+  @Max(MAX_QUANTITY, { message: QUANTITY_MESSAGE })
+  quantity!: number;
+}
+
+export class SplitPayDto extends PaymentDto {
+  @ApiProperty({ type: [SplitItemDto] })
+  @IsArray()
+  @ArrayNotEmpty({ message: 'Izaberi bar jednu stavku' })
+  @ArrayMaxSize(500)
+  @ArrayUnique((item: SplitItemDto | null) => item?.orderItemId, {
+    message: 'Ista stavka je navedena dva puta',
+  })
+  @ValidateNested({ each: true })
+  @Type(() => SplitItemDto)
+  items!: SplitItemDto[];
+
+  @ApiPropertyOptional({
+    description:
+      'Zbir celog računa koji je kasir video; ponovljen zahtev zato ne naplaćuje dvaput',
+  })
+  @IfSent()
+  @IsInt()
+  @Min(0)
+  expectedOrderTotalRsd?: number;
 }
 
 export class OrderItemDto {
@@ -199,6 +241,18 @@ export class OrderDto {
 
   @ApiProperty({ type: [OrderItemDto] })
   items!: OrderItemDto[];
+}
+
+export class SplitPayResultDto {
+  @ApiProperty({ type: OrderDto, description: 'Naplaćen deo' })
+  paid!: OrderDto;
+
+  @ApiProperty({
+    type: OrderDto,
+    nullable: true,
+    description: 'Ostatak na stolu; null kada je sve naplaćeno',
+  })
+  remaining!: OrderDto | null;
 }
 
 export class PosStateDto {

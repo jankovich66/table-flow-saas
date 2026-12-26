@@ -32,3 +32,10 @@ export class ReservationDto {
   @ApiProperty({ type: Date, nullable: true })
   expiresAt!: Date | null;
 }
+
+export class ConfirmedReservationDto extends ReservationDto {
+  @ApiProperty({
+    description: 'Tajni deo linka za gosta; server ga vraća samo ovde',
+  })
+  manageToken!: string;
+}

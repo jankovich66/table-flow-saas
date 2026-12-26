@@ -1,7 +1,12 @@
 import { computed, effect, inject, Injectable, OnDestroy, signal, untracked } from '@angular/core';
 import { errorMessage, errorStatus } from '../../core/api/api-error';
 import { ReservationsApi } from '../../core/api/reservations.api';
-import { ConfirmRequest, Reservation, TableAvailability } from '../../core/models/api.models';
+import {
+  ConfirmedReservation,
+  ConfirmRequest,
+  Reservation,
+  TableAvailability,
+} from '../../core/models/api.models';
 import { ClockService } from '../../core/time/clock.service';
 import { FloorPlanStore } from './floor-plan.store';
 
@@ -12,7 +17,7 @@ export type BookingState =
   | { step: 'locking'; table: TableAvailability }
   | { step: 'form'; table: TableAvailability; reservation: Reservation }
   | { step: 'expired'; table: TableAvailability }
-  | { step: 'confirmed'; table: TableAvailability; reservation: Reservation };
+  | { step: 'confirmed'; table: TableAvailability; reservation: ConfirmedReservation };
 
 /** Tok rezervacije: zaključavanje stola, odbrojavanje i potvrda. */
 @Injectable()

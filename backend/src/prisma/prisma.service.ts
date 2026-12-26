@@ -13,7 +13,11 @@ export class PrismaService
     if (!connectionString) {
       throw new Error('DATABASE_URL nije podešen (vidi .env.example)');
     }
-    super({ adapter: new PrismaPg({ connectionString }) });
+    super({
+      adapter: new PrismaPg({ connectionString }),
+      // Tajne se čitaju samo izričito, da ne dospeju u odgovor servera.
+      omit: { reservation: { manageToken: true }, user: { posPinHash: true } },
+    });
   }
 
   async onModuleInit(): Promise<void> {

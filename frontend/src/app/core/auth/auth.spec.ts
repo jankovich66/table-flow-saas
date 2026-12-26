@@ -17,6 +17,7 @@ const session: LoginResponse = {
     name: 'Osoblje',
     role: 'STAFF',
     restaurant: { id: 'r1', name: 'Test', slug: 'test' },
+    posOnly: false,
   },
 };
 

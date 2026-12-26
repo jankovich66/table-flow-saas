@@ -63,6 +63,8 @@ async function build(
     where: {
       restaurantId,
       status: { not: OrderStatus.CANCELLED },
+      // Odvojen deo računa niko nije posebno otvorio.
+      splitFromOrderId: null,
       openedAt: during,
     },
     _count: true,

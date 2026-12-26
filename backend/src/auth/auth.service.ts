@@ -26,6 +26,8 @@ type Account = User & { restaurant: StaffRestaurantDto | null };
 
 interface TokenPayload {
   sub: string;
+  /** Prijava PIN-om */
+  pos?: true;
 }
 
 @Injectable()
@@ -68,13 +70,33 @@ export class AuthService {
     );
   }
 
-  private async createSession(account: Account): Promise<LoginResponseDto> {
-    const user = toStaffUser(account);
+  /** Prijava PIN-om na već prijavljenoj kasi istog lokala. */
+  async openPosSession(
+    restaurantId: string,
+    posPinHash: string,
+  ): Promise<LoginResponseDto | null> {
+    const account = await this.prisma.user.findUnique({
+      where: { restaurantId_posPinHash: { restaurantId, posPinHash } },
+      include: WITH_RESTAURANT,
+    });
+    return account && !account.deactivatedAt
+      ? this.createSession(account, true)
+      : null;
+  }
+
+  private async createSession(
+    account: Account,
+    posOnly = false,
+  ): Promise<LoginResponseDto> {
+    const user = toStaffUser(account, posOnly);
     if (!user) {
       throw new ForbiddenException('Ovaj nalog nije povezan sa lokalom');
     }
 
-    const payload: TokenPayload = { sub: user.id };
+    const payload: TokenPayload = {
+      sub: user.id,
+      ...(posOnly && { pos: true }),
+    };
     return {
       accessToken: await this.jwt.signAsync(payload),
       expiresAt: new Date(Date.now() + SESSION_HOURS * 3_600_000),
@@ -93,8 +115,13 @@ export class AuthService {
     const account = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       include: WITH_RESTAURANT,
+      omit: { posPinHash: false },
     });
-    const user = account && toStaffUser(account);
+    // Uklonjen PIN prekida i prijave koje su njime otvorene.
+    const user =
+      account && (!payload.pos || account.posPinHash)
+        ? toStaffUser(account, !!payload.pos)
+        : null;
     if (!user) {
       throw new UnauthorizedException('Nalog više nema pristup');
     }
@@ -102,10 +129,10 @@ export class AuthService {
   }
 }
 
-function toStaffUser(account: Account): StaffUserDto | null {
+function toStaffUser(account: Account, posOnly: boolean): StaffUserDto | null {
   const { id, email, name, role, restaurant, deactivatedAt } = account;
   const staffRole: StaffRole | undefined = STAFF_ROLES.find((r) => r === role);
   return staffRole && restaurant && !deactivatedAt
-    ? { id, email, name, role: staffRole, restaurant }
+    ? { id, email, name, role: staffRole, restaurant, posOnly }
     : null;
 }

@@ -52,54 +52,131 @@ import { Notice } from '../../shared/notice';
                       [class]="member.deactivatedAt ? 'text-amber-300' : 'text-slate-300'"
                     >
                       {{ member.role === 'ADMIN' ? 'Administrator' : 'Konobar'
-                      }}{{ member.deactivatedAt ? ', deaktiviran' : '' }}
+                      }}{{
+                        member.deactivatedAt
+                          ? ', deaktiviran'
+                          : member.hasPin
+                            ? ', ima PIN'
+                            : ', bez PIN-a'
+                      }}
                     </p>
                   </div>
-                  @if (member.role === 'STAFF') {
-                    @if (removing() === member.id) {
-                      <div role="alert" class="flex flex-wrap items-center gap-3">
-                        <span class="text-slate-200">Trajno obrisati nalog?</span>
-                        <button
-                          type="button"
-                          class="inline-flex h-11 items-center rounded-lg bg-rose-600 px-4 font-semibold text-white transition-colors hover:bg-rose-500 disabled:opacity-50"
-                          [disabled]="busy()"
-                          (click)="remove(member)"
-                        >
-                          Da, obriši
-                        </button>
-                        <button
-                          type="button"
-                          class="btn-secondary"
-                          [disabled]="busy()"
-                          (click)="removing.set(null)"
-                        >
-                          Ne
-                        </button>
+                  @if (pinFor() === member.id) {
+                    <form
+                      class="flex w-full flex-wrap items-end gap-3"
+                      novalidate
+                      (submit)="savePin($event, member, pin.value)"
+                    >
+                      <div>
+                        <label for="pin" class="field-label">Nov PIN (4 cifre)</label>
+                        <input
+                          #pin
+                          id="pin"
+                          class="field w-36 text-center text-lg font-bold tracking-[0.4em] tabular-nums"
+                          inputmode="numeric"
+                          autocomplete="off"
+                          maxlength="4"
+                          aria-describedby="pin-hint"
+                        />
                       </div>
-                    } @else {
-                      <div class="flex gap-3">
+                      <button type="submit" class="btn-primary" [disabled]="busy()">Sačuvaj</button>
+                      @if (member.hasPin) {
+                        <button
+                          type="button"
+                          class="h-11 rounded-lg px-3 font-semibold text-rose-200 transition-colors hover:bg-rose-950 disabled:opacity-50"
+                          [disabled]="busy()"
+                          (click)="setPin(member, null)"
+                        >
+                          Ukloni PIN
+                        </button>
+                      }
+                      <button
+                        type="button"
+                        class="btn-secondary"
+                        [disabled]="busy()"
+                        (click)="pinFor.set(null)"
+                      >
+                        Nazad
+                      </button>
+                      <p
+                        id="pin-hint"
+                        class="w-full text-sm"
+                        [class]="pinInvalid() ? 'text-rose-300' : 'text-slate-400'"
+                      >
+                        {{
+                          pinInvalid()
+                            ? 'PIN mora imati tačno 4 cifre.'
+                            : 'Reci ga radniku lično. Posle čuvanja se više ne prikazuje.'
+                        }}
+                      </p>
+                    </form>
+                  } @else {
+                    <div class="flex flex-wrap items-center gap-3">
+                      @if (
+                        !member.deactivatedAt &&
+                        removing() !== member.id &&
+                        (member.role === 'STAFF' || member.id === ownId())
+                      ) {
                         <button
                           type="button"
                           class="btn-secondary"
                           [disabled]="busy()"
                           [attr.aria-label]="
-                            (member.deactivatedAt ? 'Aktiviraj: ' : 'Deaktiviraj: ') + member.name
+                            (member.hasPin ? 'Promeni PIN: ' : 'Postavi PIN: ') + member.name
                           "
-                          (click)="toggle(member)"
+                          (click)="editPin(member)"
                         >
-                          {{ member.deactivatedAt ? 'Aktiviraj' : 'Deaktiviraj' }}
+                          {{ member.hasPin ? 'Promeni PIN' : 'Postavi PIN' }}
                         </button>
-                        <button
-                          type="button"
-                          class="h-11 rounded-lg px-3 font-semibold text-rose-200 transition-colors hover:bg-rose-950 disabled:opacity-50"
-                          [disabled]="busy()"
-                          [attr.aria-label]="'Obriši: ' + member.name"
-                          (click)="removing.set(member.id)"
-                        >
-                          Obriši
-                        </button>
-                      </div>
-                    }
+                      }
+                      @if (member.role === 'STAFF') {
+                        @if (removing() === member.id) {
+                          <div role="alert" class="flex flex-wrap items-center gap-3">
+                            <span class="text-slate-200">Trajno obrisati nalog?</span>
+                            <button
+                              type="button"
+                              class="inline-flex h-11 items-center rounded-lg bg-rose-600 px-4 font-semibold text-white transition-colors hover:bg-rose-500 disabled:opacity-50"
+                              [disabled]="busy()"
+                              (click)="remove(member)"
+                            >
+                              Da, obriši
+                            </button>
+                            <button
+                              type="button"
+                              class="btn-secondary"
+                              [disabled]="busy()"
+                              (click)="removing.set(null)"
+                            >
+                              Ne
+                            </button>
+                          </div>
+                        } @else {
+                          <div class="flex gap-3">
+                            <button
+                              type="button"
+                              class="btn-secondary"
+                              [disabled]="busy()"
+                              [attr.aria-label]="
+                                (member.deactivatedAt ? 'Aktiviraj: ' : 'Deaktiviraj: ') +
+                                member.name
+                              "
+                              (click)="toggle(member)"
+                            >
+                              {{ member.deactivatedAt ? 'Aktiviraj' : 'Deaktiviraj' }}
+                            </button>
+                            <button
+                              type="button"
+                              class="h-11 rounded-lg px-3 font-semibold text-rose-200 transition-colors hover:bg-rose-950 disabled:opacity-50"
+                              [disabled]="busy()"
+                              [attr.aria-label]="'Obriši: ' + member.name"
+                              (click)="removing.set(member.id)"
+                            >
+                              Obriši
+                            </button>
+                          </div>
+                        }
+                      }
+                    </div>
                   }
                 </li>
               }
@@ -141,6 +218,8 @@ export class TeamPage {
   protected readonly form = createAccountForm();
   protected readonly members = signal<StaffMember[] | null>(null);
   protected readonly removing = signal<string | null>(null);
+  protected readonly pinFor = signal<string | null>(null);
+  protected readonly pinInvalid = signal(false);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly message = signal('');
@@ -170,6 +249,30 @@ export class TeamPage {
         updated.deactivatedAt
           ? `${updated.name} više nema pristup.`
           : `${updated.name} ponovo ima pristup.`,
+      );
+    });
+  }
+
+  protected editPin({ id }: StaffMember): void {
+    this.removing.set(null);
+    this.pinInvalid.set(false);
+    this.pinFor.set(id);
+  }
+
+  protected savePin(event: Event, member: StaffMember, pin: string): void {
+    event.preventDefault();
+    this.pinInvalid.set(!/^\d{4}$/.test(pin));
+    if (!this.pinInvalid()) this.setPin(member, pin);
+  }
+
+  protected setPin(member: StaffMember, pin: string | null): void {
+    this.run(this.api.setPin(member.id, pin), (updated) => {
+      this.pinFor.set(null);
+      this.members.update((list) => list?.map((m) => (m.id === updated.id ? updated : m)) ?? null);
+      this.message.set(
+        updated.hasPin
+          ? `${updated.name} sada može PIN-om da preuzme kasu.`
+          : `PIN je uklonjen: ${updated.name}.`,
       );
     });
   }

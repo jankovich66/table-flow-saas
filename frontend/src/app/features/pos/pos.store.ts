@@ -24,6 +24,8 @@ import {
   OrderItem,
   PaymentMethod,
   PosState,
+  SplitPayRequest,
+  SplitPayResult,
   StaffReservation,
   TableAvailability,
 } from '../../core/models/api.models';
@@ -37,6 +39,7 @@ import {
   minutesUntil,
   nextReservation,
   people,
+  shortName,
   suggestTable,
 } from './pos-view';
 
@@ -77,6 +80,9 @@ export class PosStore {
 
   readonly restaurant = this.auth.user()?.restaurant ?? null;
   readonly isAdmin = this.auth.isAdmin;
+  /** Ko trenutno kuca; menja se PIN-om bez odjavljivanja kase. */
+  readonly operator = computed(() => shortName(this.auth.user()?.name ?? ''));
+  readonly switching = signal(false);
   readonly connection = this.realtime.status;
   readonly state = signal<PosState | null>(null);
   readonly loadError = signal<string | null>(null);
@@ -90,6 +96,9 @@ export class PosStore {
   readonly slotTables = signal<TableAvailability[] | null>(null);
   private readonly prompt = signal<Prompt | null>(null);
   readonly checkingOut = signal(false);
+  readonly splitting = signal(false);
+  /** Upravo naplaćen deo podeljenog računa. */
+  readonly splitPaid = signal<SplitPayResult | null>(null);
   /** Upravo naplaćen račun, za štampu. */
   readonly paid = signal<Order | null>(null);
 
@@ -409,6 +418,68 @@ export class PosStore {
         this.message.set(`Sto ${paid.tableNumber} je naplaćen i slobodan.`);
       },
     );
+  }
+
+  openSplit(): void {
+    this.clearNotices();
+    this.splitPaid.set(null);
+    this.splitting.set(true);
+  }
+
+  closeSplit(): void {
+    this.splitting.set(false);
+    this.error.set(null);
+    if (this.splitPaid()?.remaining === null) this.selectedTableId.set(null);
+    this.splitPaid.set(null);
+  }
+
+  /** Sledeći gost za istim stolom plaća svoj deo. */
+  nextGuest(): void {
+    this.splitPaid.set(null);
+  }
+
+  splitPay(request: Omit<SplitPayRequest, 'expectedOrderTotalRsd'>): void {
+    const order = this.order();
+    if (!order || this.busy()) return;
+    this.clearNotices();
+    this.run(
+      () => this.api.splitPay(order.id, { ...request, expectedOrderTotalRsd: order.totalRsd }),
+      (result) => {
+        this.splitPaid.set(result);
+        // Kad ostatka nema, naplaćen je sam račun stola i nestaje sa mape.
+        this.apply(result.remaining ?? result.paid);
+        this.message.set(
+          result.remaining
+            ? `Naplaćen je deo računa za sto ${order.tableNumber}.`
+            : `Sto ${order.tableNumber} je naplaćen i slobodan.`,
+        );
+      },
+    );
+  }
+
+  startSwitching(): void {
+    this.clearNotices();
+    this.switching.set(true);
+  }
+
+  stopSwitching(): void {
+    this.switching.set(false);
+  }
+
+  /** Započete izmene se prvo završe, da se ne upišu na sledećeg radnika. */
+  switchOperator(pin: string) {
+    return this.auth.switchOperator(pin).pipe(
+      tap(() => {
+        this.switching.set(false);
+        this.cancelModes();
+        this.message.set(`Kasu sada koristi ${this.operator()}`);
+      }),
+    );
+  }
+
+  private cancelModes(): void {
+    this.transferring.set(false);
+    this.stopMoving();
   }
 
   cancelOrder(order: Order): void {

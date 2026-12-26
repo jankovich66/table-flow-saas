@@ -61,7 +61,7 @@ Tabele ne praviš ručno: backend pri svakom pokretanju primenjuje nove migracij
    | --- | --- | --- |
    | `DATABASE_URL` | da | adresa iz koraka 1 |
    | `DIRECT_URL` | za Neon | adresa bez `-pooler` |
-   | `JWT_SECRET` | da | ključ iz pripreme, najmanje 32 znaka |
+   | `JWT_SECRET` | da | ključ iz pripreme, najmanje 32 znaka. Ako ga kasnije promeniš, svi se prijavljuju ponovo, a PIN-ovi za kasu se postavljaju iz početka |
    | `CORS_ORIGIN` | da | za sada `http://localhost:4200`; menja se u koraku 4 |
    | `TRUST_PROXY` | da | `1`, pa proveri u koraku 5 |
    | `SWAGGER_ENABLED` | ne | `true` samo ako želiš javan `/api/docs` |

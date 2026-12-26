@@ -25,7 +25,11 @@ import {
 import { StaffUserDto } from '../auth/dto/auth.dto';
 import { NewAccountDto } from '../auth/dto/new-account.dto';
 import { AdminGuard, CurrentStaff } from '../auth/staff.guard';
-import { StaffMemberDto, UpdateStaffMemberDto } from './dto/staff-member.dto';
+import {
+  SetPinDto,
+  StaffMemberDto,
+  UpdateStaffMemberDto,
+} from './dto/staff-member.dto';
 import { StaffService } from './staff.service';
 
 @ApiTags('staff')
@@ -65,6 +69,19 @@ export class StaffController {
     @CurrentStaff() admin: StaffUserDto,
   ): Promise<StaffMemberDto> {
     return this.staff.setActive(admin.restaurant.id, id, dto.active);
+  }
+
+  @Patch(':id/pin')
+  @ApiOperation({ summary: 'Postavlja, menja ili uklanja PIN za kasu' })
+  @ApiOkResponse({ type: StaffMemberDto })
+  @ApiConflictResponse({ description: 'PIN već koristi drugi radnik' })
+  @ApiNotFoundResponse({ description: 'Radnik ne postoji ili je deaktiviran' })
+  setPin(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() { pin }: SetPinDto,
+    @CurrentStaff() admin: StaffUserDto,
+  ): Promise<StaffMemberDto> {
+    return this.staff.setPin(admin.restaurant.id, admin.id, id, pin);
   }
 
   @Delete(':id')
