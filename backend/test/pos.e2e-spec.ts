@@ -310,7 +310,9 @@ describe('POS kasa (e2e)', () => {
 
     it('skraćuje boravak do naredne rezervacije', async () => {
       const next = await reserve(0, 40, 100);
-      const { endTime } = await reservationOf(await open());
+      const { endTime } = await reservationOf(
+        await open(0, { acknowledgedReservationId: next.id }),
+      );
       expect(endTime).toEqual(next.startTime);
 
       await reserve(1, 10, 100);
@@ -632,7 +634,10 @@ describe('POS kasa (e2e)', () => {
     it('skraćuje boravak kada na novom stolu sledi rezervacija', async () => {
       const next = await reserve(1, 45, 120);
       const order = await open();
-      await transfer(order, 1).expect(200);
+      await ok('post', `orders/${order.id}/transfer`, {
+        tableId: venue.tables[1],
+        acknowledgedReservationId: next.id,
+      });
       expect((await reservationOf(order)).endTime).toEqual(next.startTime);
     });
 

@@ -40,6 +40,7 @@ import { TableShapeComponent } from './table-shape';
             [staffMode]="staffMode()"
             [approximate]="approximate()"
             [amount]="amounts()?.get(table.id) ?? null"
+            [alert]="alerts()?.get(table.id) ?? null"
             (picked)="picked.emit($event)"
           ></g>
         }
@@ -64,5 +65,7 @@ export class FloorMap {
   readonly compact = input(false);
   /** Iznosi otvorenih računa po ID-ju stola. */
   readonly amounts = input<ReadonlyMap<string, number> | null>(null);
+  /** Kasa: vreme rezervacije koja uskoro počinje na zauzetom stolu. */
+  readonly alerts = input<ReadonlyMap<string, string> | null>(null);
   readonly picked = output<TableAvailability>();
 }

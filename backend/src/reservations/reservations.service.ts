@@ -28,6 +28,7 @@ import {
   HoursProblem,
   OpeningHours,
 } from './opening-hours';
+import { lockTables } from './lock-tables';
 import { isOverlapError } from './overlap-error';
 import { ReservationExpiryService } from './reservation-expiry.service';
 import {
@@ -72,10 +73,6 @@ export const HOURS_MESSAGE: Record<
   'ends-late': ({ closingTime }) =>
     `Rezervacija mora da se završi do zatvaranja u ${closingTime}`,
 };
-
-interface LockedTable {
-  capacity: number;
-}
 
 @Injectable()
 export class ReservationsService {
@@ -240,7 +237,7 @@ export class ReservationsService {
         );
       }
       const [reservation] = await tx.reservation.updateManyAndReturn({
-        where: { id, status: current.status },
+        where: { id, status: current.status, tableId: current.tableId },
         data: { status, expiresAt: null },
       });
       if (!reservation) {
@@ -260,7 +257,10 @@ export class ReservationsService {
         const current = await tx.reservation.findUniqueOrThrow({
           where: { id },
         });
-        if (current.status !== ReservationStatus.CONFIRMED) {
+        if (
+          current.status !== ReservationStatus.CONFIRMED ||
+          current.tableId !== tableId
+        ) {
           throw changedMeanwhile();
         }
         const now = new Date();
@@ -322,6 +322,9 @@ export class ReservationsService {
         if (!SEATED_STATUSES.includes(current.status)) {
           throw new ConflictException('Gost više nije za ovim stolom');
         }
+        if (current.tableId !== tableId) {
+          throw changedMeanwhile();
+        }
         // Gost koji je već probio vreme dobija produženje od ovog trenutka.
         const from = new Date(Math.max(current.endTime.getTime(), Date.now()));
         const endTime = addMinutes(from, minutes);
@@ -360,6 +363,71 @@ export class ReservationsService {
     return reservation;
   }
 
+  /** Seli potvrđenu rezervaciju na drugi sto; termin i podaci gosta ostaju. */
+  async reassignTable(
+    id: string,
+    tableId: string,
+    staffRestaurantId: string,
+  ): Promise<Reservation> {
+    const from = await this.findOrThrow(id);
+    assertOwnRestaurant(from.restaurantId, staffRestaurantId);
+    if (from.tableId === tableId) {
+      throw new ConflictException('Rezervacija je već na ovom stolu');
+    }
+    const { reservation, expired } = await this.prisma
+      .$transaction(async (tx) => {
+        const tables = await lockTables(tx, staffRestaurantId, [
+          from.tableId,
+          tableId,
+        ]);
+        const current = await tx.reservation.findUniqueOrThrow({
+          where: { id },
+        });
+        if (current.tableId !== from.tableId) {
+          throw changedMeanwhile();
+        }
+        if (current.status !== ReservationStatus.CONFIRMED) {
+          throw new ConflictException(
+            'Na drugi sto može samo potvrđena rezervacija čiji gost još nije stigao',
+          );
+        }
+        const now = new Date();
+        if (current.endTime <= now) {
+          throw new ConflictException('Termin ove rezervacije je istekao');
+        }
+        const target = tables.find((table) => table.id === tableId)!;
+        if (current.guestCount > target.capacity) {
+          throw new ConflictException(
+            `Sto prima najviše ${target.capacity} gostiju, a rezervacija je za ${current.guestCount}`,
+          );
+        }
+        const expired = await this.expiry.cancelExpired(tx, { tableId });
+        const conflict = await findConflict(tx, { ...current, tableId });
+        if (conflict) {
+          throw overlapException(conflict);
+        }
+        // Gost na novom stolu je ostao duže i još nije platio.
+        if (
+          current.startTime < addMinutes(now, OPEN_ORDER_BLOCK_MINUTES) &&
+          (await findOpenOrder(tx, tableId))
+        ) {
+          throw overlapException();
+        }
+        const reservation = await tx.reservation.update({
+          where: { id },
+          data: { tableId },
+        });
+        return { reservation, expired };
+      })
+      .catch((error: unknown) => {
+        throw isOverlapError(error) ? overlapException() : error;
+      });
+    await this.expiry.notifyExpired(expired);
+    await this.notifier.notify(from, 'TRANSFERRED');
+    await this.notifier.notify(reservation, 'TRANSFERRED');
+    return reservation;
+  }
+
   /** Menja vreme rezervacije uz isto zaključavanje stola kao nova rezervacija. */
   private async changeTimes(
     tableId: string,
@@ -384,15 +452,7 @@ export class ReservationsService {
       const { reservation, expired } = await this.prisma.$transaction(
         async (tx) => {
           // Zaključan red stola: zahtevi za isti sto idu jedan po jedan.
-          const [table] = await tx.$queryRaw<LockedTable[]>`
-            SELECT "capacity" FROM "RestaurantTable"
-            WHERE "id" = ${tableId}::uuid
-              AND "restaurantId" = ${restaurantId}::uuid
-              AND "archivedAt" IS NULL
-            FOR UPDATE`;
-          if (!table) {
-            throw new NotFoundException('Sto ne postoji u ovom lokalu');
-          }
+          const [table] = await lockTables(tx, restaurantId, [tableId]);
           assertCapacity(guestCount, table.capacity);
 
           // Promena podešavanja lokala čeka da se ovaj upis završi.
@@ -448,6 +508,7 @@ export class ReservationsService {
               tableId,
               guestCount,
               status,
+              isWalkIn: status === ReservationStatus.WALK_IN,
               startTime,
               endTime,
               guestName: input.guestName,

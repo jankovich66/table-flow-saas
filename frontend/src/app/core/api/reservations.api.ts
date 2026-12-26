@@ -46,6 +46,11 @@ export class ReservationsApi {
     return this.http.patch<Reservation>(`${this.url}/${id}/status`, { status });
   }
 
+  /** Samo za osoblje: seli potvrđenu rezervaciju, termin ostaje isti. */
+  reassignTable(id: string, tableId: string): Observable<Reservation> {
+    return this.http.patch<Reservation>(`${this.url}/${id}/reassign-table`, { tableId });
+  }
+
   /** Samo za osoblje. */
   extend(id: string, minutes: 30 | 60): Observable<Reservation> {
     return this.http.post<Reservation>(`${this.url}/${id}/extend`, { minutes });

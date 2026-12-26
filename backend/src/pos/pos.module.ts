@@ -8,6 +8,8 @@ import { OrderItemsService } from './order-items.service';
 import { PosController } from './pos.controller';
 import { PosService } from './pos.service';
 import { PosTablesService } from './pos-tables.service';
+import { ReportsController } from './reports.controller';
+import { ReportsService } from './reports.service';
 
 @Module({
   imports: [
@@ -17,7 +19,7 @@ import { PosTablesService } from './pos-tables.service';
     RestaurantsModule,
     MenuModule,
   ],
-  controllers: [PosController],
-  providers: [PosService, PosTablesService, OrderItemsService],
+  controllers: [PosController, ReportsController],
+  providers: [ReportsService, PosService, PosTablesService, OrderItemsService],
 })
 export class PosModule {}

@@ -10,10 +10,12 @@ import {
   of,
   Subject,
   switchMap,
+  tap,
 } from 'rxjs';
 import { errorMessage } from '../../core/api/api-error';
 import { PosApi } from '../../core/api/pos.api';
 import { ReservationsApi } from '../../core/api/reservations.api';
+import { RestaurantsApi } from '../../core/api/restaurants.api';
 import { AuthStore } from '../../core/auth/auth.store';
 import {
   FloorZone,
@@ -26,13 +28,30 @@ import {
   TableAvailability,
 } from '../../core/models/api.models';
 import { RealtimeService } from '../../core/realtime/realtime.service';
-import { discounted } from './pos-view';
+import { ClockService } from '../../core/time/clock.service';
+import { formatTime } from '../../core/time/slot';
+import {
+  ALERT_MINUTES,
+  discounted,
+  GUARD_MINUTES,
+  minutesUntil,
+  nextReservation,
+  people,
+  suggestTable,
+} from './pos-view';
 
 const REFRESH_MS = 60_000;
 const EVENT_DEBOUNCE_MS = 100;
 
 /** Zahtev se pravi tek kad dođe na red, iz tada važećeg stanja; null ga preskače. */
-type Job = () => Observable<Order> | null;
+type Job<T> = () => Observable<T> | null;
+
+/** Izabran sto uskoro čeka gosta sa rezervacijom. */
+interface Prompt {
+  table: TableAvailability;
+  reservation: StaffReservation;
+  action: 'open' | 'transfer';
+}
 
 /**
  * Stanje kase. Izmene idu serveru jedna po jedna, da brzo kucanje ne izgubi
@@ -42,12 +61,15 @@ type Job = () => Observable<Order> | null;
 export class PosStore {
   private readonly api = inject(PosApi);
   private readonly reservationsApi = inject(ReservationsApi);
+  private readonly restaurantsApi = inject(RestaurantsApi);
+  private readonly clock = inject(ClockService);
   private readonly auth = inject(AuthStore);
   private readonly realtime = inject(RealtimeService);
 
   private readonly reload$ = new Subject<void>();
   private readonly event$ = new Subject<void>();
-  private readonly queue: { job: Job; done?: (order: Order) => void }[] = [];
+  private readonly slot$ = new Subject<void>();
+  private readonly queue: Job<unknown>[] = [];
   private readonly pending = signal(0);
   private readonly selectedZoneId = signal<string | null>(null);
   private readonly selectedTableId = signal<string | null>(null);
@@ -63,6 +85,10 @@ export class PosStore {
   readonly busy = computed(() => this.pending() > 0);
   /** Sledeći dodir na slobodan sto prebacuje izabrani račun. */
   readonly transferring = signal(false);
+  /** Rezervacija koja se seli; mapa tada prikazuje stolove u njenom terminu. */
+  readonly moving = signal<StaffReservation | null>(null);
+  readonly slotTables = signal<TableAvailability[] | null>(null);
+  private readonly prompt = signal<Prompt | null>(null);
   readonly checkingOut = signal(false);
   /** Upravo naplaćen račun, za štampu. */
   readonly paid = signal<Order | null>(null);
@@ -80,7 +106,9 @@ export class PosStore {
     return zones.find(({ id }) => id === this.selectedZoneId()) ?? zones[0] ?? null;
   });
   readonly tables = computed(() =>
-    (this.state()?.tables ?? []).filter(({ zoneId }) => zoneId === this.activeZone()?.id),
+    ((this.moving() && this.slotTables()) || (this.state()?.tables ?? [])).filter(
+      ({ zoneId }) => zoneId === this.activeZone()?.id,
+    ),
   );
   readonly fixtures = computed(() =>
     (this.state()?.fixtures ?? []).filter(({ zoneId }) => zoneId === this.activeZone()?.id),
@@ -96,12 +124,58 @@ export class PosStore {
     () => this.state()?.orders.find(({ tableId }) => tableId === this.selectedTableId()) ?? null,
   );
   /** Rezervacija koja čeka gosta za izabranim stolom. */
-  readonly waiting = computed(
-    () =>
+  readonly waiting = computed(() => {
+    const table = this.selectedTable();
+    // Za stolom je još prethodni gost; o rezervaciji tada govori upozorenje.
+    if (!table || table.status === 'OCCUPIED') return null;
+    return (
       this.state()?.reservations.find(
-        ({ tableId, status }) => tableId === this.selectedTableId() && status === 'CONFIRMED',
-      ) ?? null,
+        ({ tableId, status }) => tableId === table.id && status === 'CONFIRMED',
+      ) ?? null
+    );
+  });
+  /** Zauzeti stolovi na koje uskoro dolazi drugi gost, po ID-ju stola. */
+  readonly alerts = computed<ReadonlyMap<string, StaffReservation>>(
+    () => {
+      const state = this.state();
+      const now = this.clock.now();
+      const alerts = new Map<string, StaffReservation>();
+      for (const { id, status } of state?.tables ?? []) {
+        if (status !== 'OCCUPIED' && !this.hasOrder(id)) continue;
+        const next = nextReservation(state!.upcoming, id, now, ALERT_MINUTES);
+        if (next) alerts.set(id, next);
+      }
+      return alerts;
+    },
+    {
+      // Sat otkucava svake sekunde, a mapa se crta samo kada se nešto promeni.
+      equal: (a, b) => a.size === b.size && [...a].every(([id, next]) => b.get(id) === next),
+    },
   );
+  readonly alertTimes = computed(
+    () => new Map([...this.alerts()].map(([id, { startTime }]) => [id, formatTime(startTime)])),
+  );
+  /** Upozorenja koja se ne vide na prikazanoj zoni. */
+  readonly alertsElsewhere = computed(() =>
+    (this.state()?.tables ?? []).filter(
+      ({ id, zoneId }) => this.alerts().has(id) && zoneId !== this.activeZone()?.id,
+    ),
+  );
+  readonly alert = computed(() => this.alerts().get(this.selectedTableId() ?? '') ?? null);
+  readonly guard = computed(() => {
+    const prompt = this.prompt();
+    const state = this.state();
+    if (!prompt || !state) return null;
+    const now = this.clock.now();
+    const left = minutesUntil(prompt.reservation.startTime, now);
+    const blocked = left < ALERT_MINUTES;
+    return {
+      ...prompt,
+      minutes: Math.max(0, Math.floor(left)),
+      blocked,
+      suggestion: blocked ? this.suggest(state, prompt, now) : null,
+    };
+  });
   readonly discount = computed(() => this.discounts().get(this.order()?.id ?? '') ?? 0);
   readonly total = computed(() => discounted(this.order()?.totalRsd ?? 0, this.discount()));
 
@@ -120,7 +194,23 @@ export class PosStore {
         // Odgovor je stariji od izmena koje još čekaju; posle njih stiže nov.
         if (this.busy()) return;
         this.loadError.set(state ? null : errorMessage(error));
-        if (state) this.state.set(state);
+        if (!state) return;
+        this.state.set(state);
+        this.checkMoving(state);
+      });
+
+    this.slot$
+      .pipe(
+        switchMap(() => {
+          const reservation = this.moving();
+          return reservation && this.restaurant
+            ? this.loadSlot(this.restaurant.slug, reservation)
+            : EMPTY;
+        }),
+        takeUntilDestroyed(),
+      )
+      .subscribe((tables) => {
+        if (this.moving()) this.slotTables.set(tables);
       });
 
     this.event$
@@ -154,17 +244,54 @@ export class PosStore {
       this.transferTo(table);
       return;
     }
-    this.selectedTableId.set(table.id);
-    const seatable = table.status === 'FREE' || table.status === 'OCCUPIED';
-    if (seatable && !this.order()) {
-      this.run(() => (this.hasOrder(table.id) ? null : this.api.open(table.id)));
+    const moving = this.moving();
+    if (moving) {
+      this.moveTo(moving, table);
+      return;
     }
+    this.selectTable(table);
+    if (this.order()) return;
+    if (table.status === 'FREE') this.guarded(table, 'open');
+    // Uz upozorenje konobar prvo bira šta će sa gostom.
+    else if (table.status === 'OCCUPIED' && !this.alert()) this.openBill(table);
+  }
+
+  /** Račun za goste koji već sede, ili posle potvrde zbog rezervacije. */
+  openBill(table: TableAvailability, acknowledgedReservationId?: string): void {
+    this.clearNotices();
+    this.runOrder(() =>
+      this.hasOrder(table.id) ? null : this.api.open(table.id, acknowledgedReservationId),
+    );
+  }
+
+  /** Sto sa upozorenjem iz druge zone. */
+  showTable(table: TableAvailability): void {
+    this.clearNotices();
+    this.selectTable(table);
+  }
+
+  acceptGuard(): void {
+    const guard = this.guard();
+    this.prompt.set(null);
+    if (!guard || guard.blocked) return;
+    if (guard.action === 'open') this.openBill(guard.table, guard.reservation.id);
+    else this.transfer(guard.table, guard.reservation.id);
+  }
+
+  acceptSuggestion(table: TableAvailability): void {
+    this.prompt.set(null);
+    this.selectedZoneId.set(table.zoneId);
+    this.pickTable(table);
+  }
+
+  closeGuard(): void {
+    this.prompt.set(null);
   }
 
   /** Gost sa rezervacijom je stigao: upisuje dolazak, pa otvara račun. */
   seatGuest({ id, tableId }: StaffReservation): void {
     this.clearNotices();
-    this.run(() =>
+    this.runOrder(() =>
       this.reservationsApi.setStatus(id, 'SEATED').pipe(switchMap(() => this.api.open(tableId))),
     );
   }
@@ -173,12 +300,12 @@ export class PosStore {
     const order = this.order();
     if (!order) return;
     this.clearNotices();
-    this.run(() => this.api.addItem(order.id, item.id));
+    this.runOrder(() => this.api.addItem(order.id, item.id));
   }
 
   changeQuantity(order: Order, { id }: OrderItem, step: -1 | 1): void {
     this.clearNotices();
-    this.run(() => {
+    this.runOrder(() => {
       const current = this.find(order.id)?.items.find((item) => item.id === id);
       if (!current) return null;
       const quantity = current.quantity + step;
@@ -190,12 +317,12 @@ export class PosStore {
 
   setNote(order: Order, { id }: OrderItem, note: string): void {
     this.clearNotices();
-    this.run(() => this.api.updateItem(order.id, id, { note: note.trim() || null }));
+    this.runOrder(() => this.api.updateItem(order.id, id, { note: note.trim() || null }));
   }
 
   removeItem(order: Order, { id }: OrderItem): void {
     this.clearNotices();
-    this.run(() => this.api.removeItem(order.id, id));
+    this.runOrder(() => this.api.removeItem(order.id, id));
   }
 
   setDiscount(percent: number): void {
@@ -206,11 +333,51 @@ export class PosStore {
 
   startTransfer(): void {
     this.clearNotices();
+    this.stopMoving();
     this.transferring.set(true);
   }
 
   stopTransfer(): void {
     this.transferring.set(false);
+  }
+
+  startMoving(reservation: StaffReservation): void {
+    this.clearNotices();
+    this.transferring.set(false);
+    this.slotTables.set(null);
+    this.moving.set(reservation);
+    this.slot$.next();
+  }
+
+  stopMoving(): void {
+    this.moving.set(null);
+    this.slotTables.set(null);
+  }
+
+  /** Gost odlazi bez računa; prazan račun se usput poništava. */
+  freeTable(): void {
+    const table = this.selectedTable();
+    const order = this.order();
+    if (!table || (order && order.items.length > 0)) return;
+    this.clearNotices();
+    if (order) this.runOrder(() => this.api.cancel(order.id));
+    this.run(
+      () =>
+        // Poništavanje računa možda je već oslobodilo sto, pa se gleda sveže stanje.
+        this.api.state().pipe(
+          switchMap(({ reservations }) => {
+            const guest = reservations.find(
+              ({ tableId, status }) =>
+                tableId === table.id && (status === 'SEATED' || status === 'WALK_IN'),
+            );
+            return guest ? this.reservationsApi.setStatus(guest.id, 'COMPLETED') : of(null);
+          }),
+        ),
+      () => {
+        this.selectedTableId.set(null);
+        this.message.set(`Sto ${table.tableNumber} je oslobođen.`);
+      },
+    );
   }
 
   openCheckout(): void {
@@ -235,7 +402,7 @@ export class PosStore {
       discountPercent: this.discount(),
       expectedTotalRsd: this.total(),
     };
-    this.run(
+    this.runOrder(
       () => this.api.close(order.id, request),
       (paid) => {
         this.paid.set(paid);
@@ -246,7 +413,7 @@ export class PosStore {
 
   cancelOrder(order: Order): void {
     this.clearNotices();
-    this.run(
+    this.runOrder(
       () => this.api.cancel(order.id),
       () => {
         this.selectedTableId.set(null);
@@ -265,8 +432,14 @@ export class PosStore {
       this.error.set(`Sto ${table.tableNumber} nije slobodan. Izaberi zeleni sto.`);
       return;
     }
-    this.run(
-      () => this.api.transfer(order.id, table.id),
+    this.guarded(table, 'transfer');
+  }
+
+  private transfer(table: TableAvailability, acknowledgedReservationId?: string): void {
+    const order = this.order();
+    if (!order) return;
+    this.runOrder(
+      () => this.api.transfer(order.id, table.id, acknowledgedReservationId),
       (moved) => {
         this.transferring.set(false);
         this.selectedTableId.set(moved.tableId);
@@ -275,33 +448,108 @@ export class PosStore {
     );
   }
 
-  private run(job: Job, done?: (order: Order) => void): void {
-    this.queue.push({ job, done });
+  /** Bira sto; ako uskoro čeka gosta sa rezervacijom, prvo traži potvrdu. */
+  private guarded(table: TableAvailability, action: Prompt['action']): void {
+    const upcoming = this.state()?.upcoming ?? [];
+    const next = nextReservation(upcoming, table.id, this.clock.now(), GUARD_MINUTES);
+    if (next) this.prompt.set({ table, reservation: next, action });
+    else if (action === 'open') this.openBill(table);
+    else this.transfer(table);
+  }
+
+  private moveTo(reservation: StaffReservation, table: TableAvailability): void {
+    // Dok se ne učita termin rezervacije, boje stolova važe za sada.
+    if (!this.slotTables()) return;
+    if (table.id === reservation.tableId) {
+      this.stopMoving();
+      return;
+    }
+    if (table.status !== 'FREE' || table.capacity < reservation.guestCount) {
+      this.error.set(
+        table.status === 'FREE'
+          ? `Sto ${table.tableNumber} je premali za rezervaciju (${people(reservation.guestCount)}).`
+          : `Sto ${table.tableNumber} nije slobodan u terminu rezervacije.`,
+      );
+      return;
+    }
+    this.run(
+      () => this.reservationsApi.reassignTable(reservation.id, table.id),
+      () => {
+        this.stopMoving();
+        this.message.set(
+          `Rezervacija u ${formatTime(reservation.startTime)} je prebačena na sto ${table.tableNumber}.`,
+        );
+      },
+    );
+  }
+
+  private loadSlot(slug: string, { startTime, endTime }: StaffReservation) {
+    const minutes = Math.round((Date.parse(endTime) - Date.parse(startTime)) / 60_000);
+    return this.restaurantsApi.availability(slug, startTime, minutes).pipe(
+      map(({ tables }) => tables),
+      catchError((error: unknown) => {
+        this.stopMoving();
+        this.error.set(errorMessage(error));
+        return EMPTY;
+      }),
+    );
+  }
+
+  /** Rezervacija koja se seli mogla je u međuvremenu da bude otkazana ili premeštena. */
+  private checkMoving({ upcoming }: PosState): void {
+    const moving = this.moving();
+    if (!moving) return;
+    if (upcoming.some(({ id, tableId }) => id === moving.id && tableId === moving.tableId)) {
+      this.slot$.next();
+      return;
+    }
+    this.stopMoving();
+    this.error.set('Rezervacija je u međuvremenu promenjena.');
+  }
+
+  private selectTable(table: TableAvailability): void {
+    this.selectedZoneId.set(table.zoneId);
+    this.selectedTableId.set(table.id);
+  }
+
+  private suggest({ tables, upcoming }: PosState, { table, action }: Prompt, now: number) {
+    const find = (guests: number) => suggestTable(tables, upcoming, table, guests, now);
+    if (action === 'transfer') return find(this.guestCount());
+    // Broj gostiju se ne zna, pa je izabrani sto najbolji pokazatelj.
+    return find(table.capacity) ?? find(1);
+  }
+
+  private guestCount(): number {
+    const guestId = this.order()?.reservationId;
+    return this.state()?.reservations.find(({ id }) => id === guestId)?.guestCount ?? 1;
+  }
+
+  private runOrder(job: Job<Order>, done?: (order: Order) => void): void {
+    this.run(job, (order) => {
+      this.apply(order);
+      done?.(order);
+    });
+  }
+
+  private run<T>(job: Job<T>, done: (result: T) => void): void {
+    this.queue.push(() => job()?.pipe(tap(done)) ?? null);
     this.pending.update((count) => count + 1);
     if (this.queue.length === 1) this.next();
   }
 
   /** Zahtevi se ne prekidaju izlaskom sa stranice. */
   private next(): void {
-    const entry = this.queue[0];
-    if (!entry) {
+    const job = this.queue[0];
+    if (!job) {
       this.reload$.next();
       return;
     }
-    let order: Order | null = null;
-    (entry.job() ?? EMPTY).subscribe({
-      next: (result) => (order = result),
+    (job() ?? EMPTY).subscribe({
       error: (error: unknown) => {
         this.error.set(errorMessage(error));
         this.finish();
       },
-      complete: () => {
-        if (order) {
-          this.apply(order);
-          entry.done?.(order);
-        }
-        this.finish();
-      },
+      complete: () => this.finish(),
     });
   }
 

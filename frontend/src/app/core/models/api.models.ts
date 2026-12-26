@@ -294,6 +294,8 @@ export interface PosState {
   tables: TableAvailability[];
   /** Zauzeća koja su u toku ili počinju uskoro. */
   reservations: StaffReservation[];
+  /** Potvrđene, a gost još nije stigao; počele su ili počinju u naredna 2 sata. */
+  upcoming: StaffReservation[];
   orders: Order[];
   menu: MenuCategory[];
 }
@@ -303,4 +305,44 @@ export interface CloseOrderRequest {
   discountPercent: number;
   /** Server odbija naplatu ako je iznos u međuvremenu promenjen. */
   expectedTotalRsd: number;
+}
+
+export type PaymentTotals = Record<PaymentMethod, number>;
+
+export interface StaffSales {
+  userId: string;
+  name: string;
+  /** Računi koje je naplatio. */
+  revenueRsd: number;
+  paidOrders: number;
+  payments: PaymentTotals;
+  openedOrders: number;
+}
+
+export interface ItemSales {
+  menuItemId: string;
+  name: string;
+  quantity: number;
+  /** Pre popusta, koji se daje na ceo račun. */
+  revenueRsd: number;
+}
+
+export interface Report {
+  from: string;
+  to: string;
+  /** Kada počinje radni dan, "HH:mm" po vremenu lokala. */
+  dayStartsAt: string;
+  totals: { revenueRsd: number; paidOrders: number; averageRsd: number; discountRsd: number };
+  payments: PaymentTotals;
+  staff: StaffSales[];
+  topItems: ItemSales[];
+  reservations: {
+    confirmed: number;
+    seated: number;
+    walkIn: number;
+    noShow: number;
+    cancelled: number;
+  };
+  /** Nenaplaćeno u ovom trenutku; ne ulazi u promet. */
+  openOrders: { count: number; totalRsd: number };
 }

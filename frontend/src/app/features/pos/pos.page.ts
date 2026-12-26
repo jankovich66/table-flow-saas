@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { formatTime } from '../../core/time/slot';
 import { ConnectionBadge } from '../../shared/connection-badge';
 import { Notice } from '../../shared/notice';
 import { FloorMap } from '../floor-plan/floor-map';
@@ -6,15 +7,26 @@ import { ZoneTabs } from '../floor-plan/zone-tabs';
 import { PosCatalog } from './catalog';
 import { Checkout } from './checkout';
 import { OrderPanel } from './order-panel';
+import { people } from './pos-view';
 import { PosStore } from './pos.store';
+import { ReservationGuard } from './reservation-guard';
 
 @Component({
   selector: 'app-pos-page',
-  imports: [Checkout, ConnectionBadge, FloorMap, Notice, OrderPanel, PosCatalog, ZoneTabs],
+  imports: [
+    Checkout,
+    ConnectionBadge,
+    FloorMap,
+    Notice,
+    OrderPanel,
+    PosCatalog,
+    ReservationGuard,
+    ZoneTabs,
+  ],
   providers: [PosStore],
   template: `
     <main
-      class="flex flex-col gap-3 p-3 md:h-[calc(100dvh-3.6rem)] md:min-h-[38rem]"
+      class="flex flex-col gap-3 p-3 md:h-[calc(100dvh-4.1rem)] lg:h-[calc(100dvh-3.6rem)] md:min-h-[38rem]"
       aria-label="POS Kasa"
     >
       @if (store.loadError(); as message) {
@@ -36,6 +48,39 @@ import { PosStore } from './pos.store';
               />
               <app-connection-badge [status]="store.connection()" />
             </div>
+            @if (store.alertsElsewhere().length > 0 && !store.moving()) {
+              <div class="flex flex-wrap gap-2" role="status">
+                @for (table of store.alertsElsewhere(); track table.id) {
+                  <button
+                    type="button"
+                    class="min-h-11 rounded-lg bg-amber-400 px-3 font-bold text-slate-950 hover:bg-amber-300"
+                    (click)="store.showTable(table)"
+                  >
+                    Sto {{ table.tableNumber }}: rezervacija u
+                    {{ store.alertTimes().get(table.id) }}!
+                  </button>
+                }
+              </div>
+            }
+            @if (store.moving(); as reservation) {
+              <div
+                role="status"
+                class="flex items-center justify-between gap-3 rounded-lg bg-amber-950 px-4 py-1 text-amber-100"
+              >
+                <p>
+                  Stolovi u {{ time(reservation.startTime) }}. Izaberi slobodan za rezervaciju ({{
+                    reservation.guestName ?? 'gost'
+                  }}, {{ people(reservation.guestCount) }}).
+                </p>
+                <button
+                  type="button"
+                  class="h-11 px-2 font-semibold underline underline-offset-4"
+                  (click)="store.stopMoving()"
+                >
+                  Otkaži
+                </button>
+              </div>
+            }
             @if (store.transferring()) {
               <div
                 role="status"
@@ -55,13 +100,14 @@ import { PosStore } from './pos.store';
               [tables]="store.tables()"
               [fixtures]="store.fixtures()"
               [zoneName]="store.activeZone()?.name ?? ''"
-              [partySize]="1"
-              [mineId]="store.selectedTable()?.id ?? null"
-              [ready]="true"
+              [partySize]="store.moving()?.guestCount ?? 1"
+              [mineId]="store.moving()?.tableId ?? store.selectedTable()?.id ?? null"
+              [ready]="!store.moving() || !!store.slotTables()"
               [interactive]="true"
               [staffMode]="true"
               [compact]="true"
-              [amounts]="store.amounts()"
+              [amounts]="store.moving() ? null : store.amounts()"
+              [alerts]="store.moving() ? null : store.alertTimes()"
               (picked)="store.pickTable($event)"
             />
             @if (store.error() && !store.checkingOut()) {
@@ -88,6 +134,9 @@ import { PosStore } from './pos.store';
         ></div>
       }
     </main>
+    @if (store.guard()) {
+      <app-reservation-guard />
+    }
     @if (store.checkingOut()) {
       <app-checkout />
     }
@@ -96,4 +145,6 @@ import { PosStore } from './pos.store';
 })
 export class PosPage {
   protected readonly store = inject(PosStore);
+  protected readonly time = formatTime;
+  protected readonly people = people;
 }

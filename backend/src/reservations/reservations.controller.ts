@@ -31,6 +31,7 @@ import {
   WalkInReservationDto,
 } from './dto/create-reservation.dto';
 import { ExtendReservationDto } from './dto/extend-reservation.dto';
+import { ReassignTableDto } from './dto/reassign-table.dto';
 import { ReservationDto } from './dto/reservation.dto';
 import {
   ListReservationsQueryDto,
@@ -125,6 +126,25 @@ export class ReservationsController {
     @CurrentStaff() staff: StaffUserDto,
   ): Promise<ReservationDto> {
     return this.reservations.extend(id, dto.minutes, staff.restaurant.id);
+  }
+
+  @Patch(':id/reassign-table')
+  @UseGuards(StaffGuard)
+  @ApiBearerAuth()
+  @ApiUnauthorizedResponse({ description: 'Potrebna je prijava' })
+  @ApiForbiddenResponse({ description: 'Rezervacija je iz drugog restorana' })
+  @ApiOperation({ summary: 'Seli potvrđenu rezervaciju na drugi sto' })
+  @ApiOkResponse({ type: ReservationDto })
+  @ApiNotFoundResponse({ description: 'Rezervacija ili sto ne postoji' })
+  @ApiConflictResponse({
+    description: 'Sto je zauzet u tom terminu ili je premali',
+  })
+  reassignTable(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() { tableId }: ReassignTableDto,
+    @CurrentStaff() staff: StaffUserDto,
+  ): Promise<ReservationDto> {
+    return this.reservations.reassignTable(id, tableId, staff.restaurant.id);
   }
 
   @Patch(':id/status')

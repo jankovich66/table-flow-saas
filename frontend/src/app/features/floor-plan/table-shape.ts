@@ -47,7 +47,7 @@ const DETAIL: Record<TableStatus, string> = {
         [attr.width]="table().width"
         [attr.height]="table().height"
         [attr.rx]="table().shape === 'ROUND' ? table().width / 2 : 12"
-        [attr.stroke-width]="mine() || invalid() ? 5 : 2"
+        [attr.stroke-width]="mine() || invalid() ? 5 : alert() ? 4 : 2"
         [class]="'surface transition-all duration-300 ' + surfaceClass()"
       />
     </svg:g>
@@ -80,6 +80,18 @@ const DETAIL: Record<TableStatus, string> = {
       >
         {{ detail() }}
       </svg:text>
+    }
+    @if (alert(); as time) {
+      <svg:g [attr.transform]="'translate(0 ' + alertOffset() + ')'">
+        <svg:rect x="-59" y="-14" width="118" height="28" rx="14" class="fill-amber-400" />
+        <svg:text
+          text-anchor="middle"
+          y="6"
+          class="fill-slate-950 text-[17px] font-extrabold tabular-nums"
+        >
+          Rez. u {{ time }}!
+        </svg:text>
+      </svg:g>
     }
   `,
   styles: `
@@ -128,6 +140,8 @@ export class TableShapeComponent {
   readonly invalid = input(false);
   /** Iznos otvorenog računa; 0 je račun bez stavki. */
   readonly amount = input<number | null>(null);
+  /** Vreme rezervacije koja uskoro počinje, a sto je još zauzet. */
+  readonly alert = input<string | null>(null);
   readonly picked = output<TableAvailability>();
 
   protected readonly chairWidth = CHAIR_WIDTH;
@@ -151,8 +165,18 @@ export class TableShapeComponent {
   );
 
   protected readonly surfaceClass = computed(() =>
-    this.invalid() ? 'fill-rose-950 stroke-rose-500' : SURFACE[this.table().status],
+    this.invalid()
+      ? 'fill-rose-950 stroke-rose-500'
+      : this.alert()
+        ? 'fill-rose-950 stroke-amber-400'
+        : SURFACE[this.table().status],
   );
+  /** Oznaka stoji iznad stola, a uz gornju ivicu sale ispod njega. */
+  protected readonly alertOffset = computed(() => {
+    const { y, width, height, rotation } = this.table();
+    const half = (rotation % 180 === 0 ? height : width) / 2;
+    return y + height / 2 - half < 34 ? half + 16 : -half - 16;
+  });
   protected readonly chairClass = computed(() => CHAIR[this.table().status]);
   protected readonly detailClass = computed(() => DETAIL[this.table().status]);
 
@@ -187,8 +211,9 @@ export class TableShapeComponent {
       OCCUPIED: this.approximate() ? `zauzet, oslobađa se${until}` : `zauzet${until}`,
     }[status];
     const amount = this.amount();
+    const alert = this.alert() ? `, rezervacija u ${this.alert()}` : '';
     const bill = amount === null ? '' : `, račun ${formatWhole(amount)} dinara`;
-    return `Sto ${tableNumber}, ${capacity} mesta, ${text}${bill}`;
+    return `Sto ${tableNumber}, ${capacity} mesta, ${text}${bill}${alert}`;
   });
 
   protected pick(): void {

@@ -63,6 +63,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/menu/menu.page').then((m) => m.MenuPage),
   },
   {
+    path: 'admin/reports',
+    title: 'Izveštaji / Pazar | Table Flow',
+    canActivate: [adminGuard],
+    loadComponent: () => import('./features/reports/reports.page').then((m) => m.ReportsPage),
+  },
+  {
     path: 'admin/staff',
     title: 'Tim | Table Flow',
     canActivate: [adminGuard],

@@ -128,12 +128,12 @@ export class PosController {
   @ApiConflictResponse({ description: 'Sto nije slobodan ili je premali' })
   transfer(
     @Param('orderId', ParseUUIDPipe) orderId: string,
-    @Body() { tableId }: TransferOrderDto,
+    @Body() dto: TransferOrderDto,
     @CurrentStaff() staff: StaffUserDto,
   ): Promise<OrderDto> {
     return this.changed(
       staff,
-      this.tables.transfer(staff.restaurant.id, orderId, tableId),
+      this.tables.transfer(staff.restaurant.id, orderId, dto),
     );
   }
 

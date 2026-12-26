@@ -47,6 +47,17 @@ const Note = (example: string) =>
     MaxLength(120, { message: 'Napomena može imati najviše 120 znakova' }),
   );
 
+const AcknowledgedReservation = () =>
+  applyDecorators(
+    ApiPropertyOptional({
+      format: 'uuid',
+      description:
+        'Rezervacija u naredna 2 sata za koju je konobar potvrdio da zna; bez nje je odgovor 409',
+    }),
+    IfSent(),
+    IsUUID(),
+  );
+
 export class OpenOrderDto {
   @ApiPropertyOptional({
     default: 1,
@@ -59,6 +70,9 @@ export class OpenOrderDto {
 
   @Note('Rođendan')
   note?: string | null;
+
+  @AcknowledgedReservation()
+  acknowledgedReservationId?: string;
 }
 
 export class AddOrderItemDto {
@@ -87,6 +101,9 @@ export class TransferOrderDto {
   @ApiProperty({ format: 'uuid', description: 'Slobodan sto istog lokala' })
   @IsUUID()
   tableId!: string;
+
+  @AcknowledgedReservation()
+  acknowledgedReservationId?: string;
 }
 
 export class CloseOrderDto {
@@ -199,6 +216,13 @@ export class PosStateDto {
     description: 'Zauzeća koja su u toku ili počinju uskoro',
   })
   reservations!: StaffReservationDto[];
+
+  @ApiProperty({
+    type: [StaffReservationDto],
+    description:
+      'Potvrđene rezervacije čiji gost još nije stigao, a počele su ili počinju u naredna 2 sata',
+  })
+  upcoming!: StaffReservationDto[];
 
   @ApiProperty({ type: [OrderDto], description: 'Svi otvoreni računi' })
   orders!: OrderDto[];

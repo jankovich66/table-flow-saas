@@ -610,6 +610,7 @@ async function seed(
             startTime,
             endTime,
             status: ReservationStatus.WALK_IN,
+            isWalkIn: true,
             expiresAt: null,
           };
           await tx.reservation.upsert({

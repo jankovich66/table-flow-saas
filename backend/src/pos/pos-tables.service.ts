@@ -2,7 +2,6 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
 import { toLocal } from '../common/local-time';
 import { isUniqueViolation } from '../common/prisma-errors';
@@ -11,12 +10,15 @@ import { ReservationStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { TableStatusChangeReason } from '../realtime/table-status-changed.event';
 import { TableStatusNotifier } from '../realtime/table-status-notifier.service';
+import { LockedTable, lockTables } from '../reservations/lock-tables';
 import { checkOpeningHours, closingAfter } from '../reservations/opening-hours';
 import { isOverlapError } from '../reservations/overlap-error';
 import { ReservationExpiryService } from '../reservations/reservation-expiry.service';
 import {
   addMinutes,
   BLOCKING_STATUSES,
+  GUARD_MINUTES,
+  MIN_BEFORE_RESERVATION_MINUTES,
   MIN_DURATION_MINUTES,
   OPEN_ORDER_BLOCK_MINUTES,
   SEATED_STATUSES,
@@ -26,13 +28,8 @@ import {
   HOURS_FIELDS,
   HOURS_MESSAGE,
 } from '../reservations/reservations.service';
-import { OpenOrderDto, OrderDto } from './dto/pos.dto';
+import { OpenOrderDto, OrderDto, TransferOrderDto } from './dto/pos.dto';
 import { lockOpenOrder, ORDER_FIELDS, toOrderDto } from './orders';
-
-interface LockedTable {
-  id: string;
-  capacity: number;
-}
 
 /** Otvaranje i prebacivanje računa, zajedno sa zauzećem stola. */
 @Injectable()
@@ -47,7 +44,7 @@ export class PosTablesService {
     restaurantId: string,
     userId: string,
     tableId: string,
-    { guestCount = 1, note = null }: OpenOrderDto,
+    { guestCount = 1, note = null, acknowledgedReservationId }: OpenOrderDto,
   ): Promise<OrderDto> {
     const { order, seated, expired } = await this.prisma
       .$transaction(async (tx) => {
@@ -68,6 +65,7 @@ export class PosTablesService {
               guestCount,
               now,
               next: current,
+              acknowledgedReservationId,
             });
         const order = await tx.tableOrder.create({
           data: {
@@ -99,7 +97,7 @@ export class PosTablesService {
   async transfer(
     restaurantId: string,
     orderId: string,
-    tableId: string,
+    { tableId, acknowledgedReservationId }: TransferOrderDto,
   ): Promise<OrderDto> {
     const { order, from, to, expired } = await this.prisma
       .$transaction(async (tx) => {
@@ -126,6 +124,7 @@ export class PosTablesService {
             tx,
             from,
             tables.find(({ id }) => id === tableId)!,
+            acknowledgedReservationId,
           ));
         const order = await tx.tableOrder.update({
           where: { id: orderId },
@@ -169,12 +168,14 @@ export class PosTablesService {
       guestCount,
       now,
       next,
+      acknowledgedReservationId,
     }: {
       restaurantId: string;
       table: LockedTable;
       guestCount: number;
       now: Date;
       next?: Reservation;
+      acknowledgedReservationId?: string;
     },
   ): Promise<Reservation> {
     if (next && next.startTime <= now) {
@@ -184,6 +185,7 @@ export class PosTablesService {
           : 'Sto je rezervisan. Prvo upiši dolazak gosta.',
       );
     }
+    assertAcknowledged(next, now, acknowledgedReservationId);
     if (guestCount > table.capacity) {
       throw new BadRequestException(
         `Sto prima najviše ${table.capacity} gostiju`,
@@ -221,6 +223,7 @@ export class PosTablesService {
         tableId: table.id,
         guestCount,
         status: ReservationStatus.WALK_IN,
+        isWalkIn: true,
         startTime: now,
         endTime,
       },
@@ -232,6 +235,7 @@ async function moveGuest(
   tx: Prisma.TransactionClient,
   guest: Reservation,
   target: LockedTable,
+  acknowledgedReservationId?: string,
 ): Promise<Reservation> {
   if (guest.guestCount > target.capacity) {
     throw new ConflictException(
@@ -249,6 +253,7 @@ async function moveGuest(
         : `Rezervacija za izabrani sto počinje u ${toLocal(next.startTime).time}`,
     );
   }
+  assertAcknowledged(next, now, acknowledgedReservationId);
   // Ranije zauzeće novog stola ne sme da se preklopi sa ovim.
   const previous = await tx.reservation.findFirst({
     where: {
@@ -271,27 +276,6 @@ async function moveGuest(
   });
 }
 
-/** Zaključava stolove stalnim redosledom, kao i ostale izmene zauzeća. */
-async function lockTables(
-  tx: Prisma.TransactionClient,
-  restaurantId: string,
-  ids: string[],
-): Promise<LockedTable[]> {
-  const tables: LockedTable[] = [];
-  for (const id of [...ids].sort()) {
-    const [table] = await tx.$queryRaw<LockedTable[]>`
-      SELECT "id", "capacity" FROM "RestaurantTable"
-      WHERE "id" = ${id}::uuid AND "restaurantId" = ${restaurantId}::uuid
-        AND "archivedAt" IS NULL
-      FOR UPDATE`;
-    if (!table) {
-      throw new NotFoundException('Sto ne postoji u ovom lokalu');
-    }
-    tables.push(table);
-  }
-  return tables;
-}
-
 /** Zauzeća stola koja traju ili tek dolaze, po vremenu. */
 function blockingFrom(
   tx: Prisma.TransactionClient,
@@ -307,6 +291,34 @@ function blockingFrom(
     orderBy: { startTime: 'asc' },
     take: 1,
   });
+}
+
+/**
+ * Konobar mora da zna da gost može da ostane samo do naredne rezervacije.
+ * Proverava i server, jer kasa može da prikazuje starije stanje.
+ */
+function assertAcknowledged(
+  next: Reservation | undefined,
+  now: Date,
+  acknowledgedId?: string,
+): void {
+  if (
+    next?.status !== ReservationStatus.CONFIRMED ||
+    next.startTime > addMinutes(now, GUARD_MINUTES)
+  ) {
+    return;
+  }
+  const { time } = toLocal(next.startTime);
+  if (next.startTime < addMinutes(now, MIN_BEFORE_RESERVATION_MINUTES)) {
+    throw new ConflictException(
+      `Rezervacija za ovaj sto počinje u ${time}. Izaberi drugi slobodan sto.`,
+    );
+  }
+  if (next.id !== acknowledgedId) {
+    throw new ConflictException(
+      `Ovaj sto ima rezervaciju u ${time}. Izaberi ga ponovo i potvrdi.`,
+    );
+  }
 }
 
 function earliest(first: Date, ...others: (Date | null | undefined)[]): Date {

@@ -177,6 +177,8 @@ model Reservation {
   /// Walk-in gost ne mora da ostavi broj
   guestPhone   String?
   status       ReservationStatus @default(HELD)
+  /// Gost bez rezervacije; ostaje i kada status postane COMPLETED
+  isWalkIn     Boolean           @default(false)
   /// Samo za HELD
   expiresAt    DateTime?         @db.Timestamptz(3)
   createdAt    DateTime          @default(now()) @db.Timestamptz(3)
@@ -281,6 +283,7 @@ model TableOrder {
   @@unique([tableId], where: { closedAt: null })
   @@unique([id, restaurantId])
   @@index([restaurantId, status, openedAt])
+  @@index([restaurantId, closedAt])
   @@index([reservationId])
 }
 

@@ -4,6 +4,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NEVER, of, Subject, throwError } from 'rxjs';
 import { PosApi } from '../../core/api/pos.api';
 import { ReservationsApi } from '../../core/api/reservations.api';
+import { RestaurantsApi } from '../../core/api/restaurants.api';
 import { AuthStore } from '../../core/auth/auth.store';
 import {
   MenuItem,
@@ -11,12 +12,14 @@ import {
   OrderItem,
   PosState,
   Reservation,
+  RestaurantAvailability,
   StaffReservation,
   TableAvailability,
   TableStatus,
 } from '../../core/models/api.models';
 import { RealtimeMessage, RealtimeService } from '../../core/realtime/realtime.service';
-import { discounted, searchMenu } from './pos-view';
+import { formatTime } from '../../core/time/slot';
+import { discounted, people, searchMenu, suggestTable } from './pos-view';
 import { PosPage } from './pos.page';
 import { PosStore } from './pos.store';
 
@@ -91,6 +94,19 @@ const order = (
   items,
   ...changes,
 });
+const minutes = (count: number) => new Date(Date.now() + count * 60_000).toISOString();
+const upcoming = (tableNumber: number, start: number, changes: Partial<StaffReservation> = {}) =>
+  ({
+    id: `u${tableNumber}`,
+    tableId: `t${tableNumber}`,
+    tableNumber,
+    status: 'CONFIRMED',
+    guestName: 'Ana',
+    guestCount: 4,
+    startTime: minutes(start),
+    endTime: minutes(start + 90),
+    ...changes,
+  }) as StaffReservation;
 const refused = () =>
   throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'Odbijeno' } }));
 
@@ -100,6 +116,25 @@ describe('Prikaz kase', () => {
     expect(discounted(333, 10)).toBe(300);
     expect(discounted(335, 10)).toBe(302);
     expect(discounted(500, 100)).toBe(0);
+  });
+
+  it('broji osobe', () => {
+    expect([1, 3, 5, 12, 22].map(people)).toEqual([
+      '1 osoba',
+      '3 osobe',
+      '5 osoba',
+      '12 osoba',
+      '22 osobe',
+    ]);
+  });
+
+  it('predlaže slobodan sto bez skore rezervacije', () => {
+    const near = table(1);
+    const tables = [near, table(2), table(3), { ...table(4), capacity: 2 }, table(5, 'HELD')];
+    const suggest = (guests: number) =>
+      suggestTable(tables, [upcoming(2, 60)], near, guests, Date.now())?.tableNumber;
+    expect(suggest(4)).toBe(3);
+    expect(suggest(5)).toBeUndefined();
   });
 
   it('pretražuje ceo cenovnik i bez naših slova', () => {
@@ -114,6 +149,7 @@ describe('Prikaz kase', () => {
 describe('POS kasa', () => {
   let api: jasmine.SpyObj<PosApi>;
   let reservations: jasmine.SpyObj<ReservationsApi>;
+  let restaurants: jasmine.SpyObj<RestaurantsApi>;
   let messages: Subject<RealtimeMessage>;
   let isAdmin: boolean;
   let state: PosState;
@@ -137,6 +173,7 @@ describe('POS kasa', () => {
           endTime: '2026-12-26T12:00:00.000Z',
         } as StaffReservation,
       ],
+      upcoming: [],
       orders: [order(2, [line(2)])],
       menu,
     };
@@ -151,16 +188,21 @@ describe('POS kasa', () => {
       'cancel',
     ]);
     api.state.and.callFake(() => of(state));
-    reservations = jasmine.createSpyObj<ReservationsApi>('ReservationsApi', ['setStatus']);
+    reservations = jasmine.createSpyObj<ReservationsApi>('ReservationsApi', [
+      'setStatus',
+      'reassignTable',
+    ]);
+    restaurants = jasmine.createSpyObj<RestaurantsApi>('RestaurantsApi', ['availability']);
     TestBed.configureTestingModule({
       providers: [
         PosStore,
         { provide: PosApi, useValue: api },
         { provide: ReservationsApi, useValue: reservations },
+        { provide: RestaurantsApi, useValue: restaurants },
         {
           provide: AuthStore,
           useValue: {
-            user: () => ({ restaurant: { id: 'v1', name: 'Kafe Trg' } }),
+            user: () => ({ restaurant: { id: 'v1', name: 'Kafe Trg', slug: 'kafe-trg' } }),
             isAdmin: () => isAdmin,
           },
         },
@@ -186,7 +228,7 @@ describe('POS kasa', () => {
       expect(api.open).not.toHaveBeenCalled();
       pick(1);
       pick(1);
-      expect(api.open.calls.allArgs()).toEqual([['t1']]);
+      expect(api.open.calls.allArgs()).toEqual([['t1', undefined]]);
     });
 
     it('rezervisan sto otvara tek kada gost stigne', () => {
@@ -282,10 +324,138 @@ describe('POS kasa', () => {
       expect(api.transfer).not.toHaveBeenCalled();
       expect(store.error()).toContain('nije slobodan');
       pick(1);
-      expect(api.transfer).toHaveBeenCalledOnceWith('o2', 't1');
+      expect(api.transfer).toHaveBeenCalledOnceWith('o2', 't1', undefined);
       expect(store.transferring()).toBeFalse();
       expect(store.selectedTable()?.tableNumber).toBe(1);
       expect(api.open).not.toHaveBeenCalled();
+    });
+
+    it('pred rezervaciju traži potvrdu i šalje je serveru', () => {
+      state.upcoming = [upcoming(1, 90.5)];
+      store.refresh();
+      api.open.and.returnValue(NEVER);
+      pick(1);
+      expect(api.open).not.toHaveBeenCalled();
+      expect(store.guard()).toEqual(jasmine.objectContaining({ minutes: 90, blocked: false }));
+      store.closeGuard();
+      expect(store.guard()).toBeNull();
+      pick(1);
+      store.acceptGuard();
+      expect(api.open).toHaveBeenCalledOnceWith('t1', 'u1');
+    });
+
+    it('na manje od 20 minuta nudi samo drugi sto', () => {
+      state.tables.push(table(4));
+      state.upcoming = [upcoming(1, 19)];
+      store.refresh();
+      api.open.and.returnValue(NEVER);
+      pick(1);
+      const guard = store.guard()!;
+      expect(guard.blocked).toBeTrue();
+      store.acceptSuggestion(guard.suggestion!);
+      expect(api.open).toHaveBeenCalledOnceWith('t4', undefined);
+    });
+
+    it('umesto velikog stola ne nudi manji ako ima dovoljno velikog', () => {
+      const small = { ...table(4), x: 160, capacity: 2 };
+      state.tables.push(small, table(5));
+      state.upcoming = [upcoming(1, 19)];
+      store.refresh();
+      pick(1);
+      expect(store.guard()!.suggestion?.tableNumber).toBe(5);
+      state = { ...state, tables: [table(1), small] };
+      store.refresh();
+      expect(store.guard()!.suggestion?.tableNumber).toBe(4);
+    });
+
+    it('i prebacivanje računa pred rezervaciju traži potvrdu', () => {
+      state.upcoming = [upcoming(1, 60)];
+      store.refresh();
+      api.transfer.and.returnValue(NEVER);
+      pick(2);
+      store.startTransfer();
+      pick(1);
+      expect(api.transfer).not.toHaveBeenCalled();
+      store.acceptGuard();
+      expect(api.transfer).toHaveBeenCalledOnceWith('o2', 't1', 'u1');
+    });
+
+    it('upozorava samo na zauzet sto, kada ostane manje od 20 minuta', () => {
+      state.upcoming = [upcoming(1, 5), upcoming(2, 21)];
+      store.refresh();
+      expect(store.alerts().size).toBe(0);
+      state = { ...state, upcoming: [upcoming(2, 19)] };
+      store.refresh();
+      expect([...store.alerts().keys()]).toEqual(['t2']);
+      state = { ...state, upcoming: [upcoming(2, -10)] };
+      store.refresh();
+      expect(store.alerts().size).toBe(1);
+    });
+
+    it('gostu bez računa uz upozorenje ne otvara račun sam, a može da ga isprati', () => {
+      state.orders = [];
+      state.upcoming = [upcoming(2, 10)];
+      state.reservations = [upcoming(2, -60, { id: 'gost', status: 'WALK_IN' })];
+      store.refresh();
+      state.reservations.push(state.upcoming[0]);
+      pick(2);
+      expect(api.open).not.toHaveBeenCalled();
+      expect(store.waiting()).toBeNull();
+      reservations.setStatus.and.returnValue(of({} as Reservation));
+      store.freeTable();
+      expect(reservations.setStatus).toHaveBeenCalledOnceWith('gost', 'COMPLETED');
+      expect(store.message()).toContain('oslobođen');
+    });
+
+    it('prazan račun poništava, a već slobodan sto ne dira', () => {
+      state.orders = [order(2)];
+      state.upcoming = [upcoming(2, 10)];
+      state.reservations = [];
+      store.refresh();
+      pick(2);
+      api.cancel.and.returnValue(of(order(2, [], { status: 'CANCELLED' })));
+      store.freeTable();
+      expect(api.cancel).toHaveBeenCalledOnceWith('o2');
+      expect(reservations.setStatus).not.toHaveBeenCalled();
+      expect(store.error()).toBeNull();
+    });
+
+    it('seli rezervaciju po stanju stolova u njenom terminu', () => {
+      const next = upcoming(2, 10);
+      state.upcoming = [next];
+      store.refresh();
+      const slot = [
+        table(1, 'RESERVED'),
+        table(2, 'RESERVED'),
+        table(3),
+        { ...table(4), capacity: 2 },
+      ];
+      restaurants.availability.and.returnValue(of({ tables: slot } as RestaurantAvailability));
+      reservations.reassignTable.and.returnValue(NEVER);
+      const tap = (number: number) => store.pickTable(slot[number - 1]);
+
+      store.startMoving(next);
+      expect(restaurants.availability).toHaveBeenCalledOnceWith('kafe-trg', next.startTime, 90);
+      expect(store.tables()).toEqual(slot);
+      tap(1);
+      expect(store.error()).toContain('nije slobodan');
+      tap(4);
+      expect(store.error()).toContain('premali');
+      expect(reservations.reassignTable).not.toHaveBeenCalled();
+      tap(3);
+      expect(reservations.reassignTable).toHaveBeenCalledOnceWith('u2', 't3');
+    });
+
+    it('prekida seljenje rezervacije koja je u međuvremenu otkazana', () => {
+      const next = upcoming(2, 10);
+      state.upcoming = [next];
+      store.refresh();
+      restaurants.availability.and.returnValue(NEVER);
+      store.startMoving(next);
+      state.upcoming = [];
+      store.refresh();
+      expect(store.moving()).toBeNull();
+      expect(store.error()).toContain('promenjena');
     });
 
     it('osvežava se kada druga kasa promeni račun', () => {
@@ -328,6 +498,36 @@ describe('POS kasa', () => {
       state.orders = [order(2, [line(1, { unitPriceRsd: 1450 })])];
       render();
       expect(root.querySelector('app-floor-map')!.textContent).toContain('1.450 RSD');
+    });
+
+    it('upozorenje stoji na mapi i na vrhu računa sa tri akcije', () => {
+      state.upcoming = [upcoming(2, 10)];
+      const time = formatTime(state.upcoming[0].startTime);
+      render();
+      expect(root.querySelector('app-floor-map')!.textContent).toContain(`Rez. u ${time}!`);
+      pickTable(2);
+      const alert = root.querySelector('app-order-panel [role=alert]')!.textContent!;
+      for (const text of [
+        `Rezervacija u ${time}!`,
+        'Ana, 4 osobe',
+        'Naplati i oslobodi sto',
+        'Prebaci račun na drugi sto',
+        'Prebaci rezervaciju na drugi sto',
+      ]) {
+        expect(alert).toContain(text);
+      }
+    });
+
+    it('potvrda navodi gosta, vreme i preostale minute', () => {
+      state.upcoming = [upcoming(1, 45.5)];
+      const time = formatTime(state.upcoming[0].startTime);
+      render();
+      pickTable(1);
+      const text = root.querySelector('app-reservation-guard')!.textContent!.replace(/\s+/g, ' ');
+      expect(text).toContain(`Ovaj sto ima rezervaciju u ${time} (Ana, 4 osobe).`);
+      expect(text).toContain(
+        `Walk-in gost može da ostane najduže do ${time} (još 45 min). Nastavi?`,
+      );
     });
 
     it('ne kuca rasprodat artikal, ni bez izabranog stola', () => {

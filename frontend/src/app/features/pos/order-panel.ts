@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } fr
 import { Order, OrderItem } from '../../core/models/api.models';
 import { formatTime } from '../../core/time/slot';
 import { formatWhole, parseWhole } from '../../shared/whole-numbers';
-import { DISCOUNTS } from './pos-view';
+import { DISCOUNTS, people } from './pos-view';
 import { PosStore } from './pos.store';
 
 @Component({
@@ -15,6 +15,53 @@ import { PosStore } from './pos.store';
           <p class="text-sm text-slate-400">od {{ time(order.openedAt) }}, {{ order.openedBy }}</p>
         }
       </header>
+      @if (store.alert(); as next) {
+        <section
+          role="alert"
+          class="mt-3 shrink-0 rounded-xl border border-amber-400/60 bg-amber-950 p-3 text-amber-100"
+        >
+          <h3 class="text-lg font-extrabold text-amber-300">
+            Rezervacija u {{ time(next.startTime) }}!
+          </h3>
+          <p class="text-sm">{{ next.guestName ?? 'Gost' }}, {{ people(next.guestCount) }}</p>
+          <div class="mt-2 grid gap-1.5">
+            @if (store.order()?.items?.length) {
+              <button
+                type="button"
+                class="min-h-11 rounded-lg bg-amber-400 px-3 font-bold text-slate-950 hover:bg-amber-300"
+                (click)="store.openCheckout()"
+              >
+                Naplati i oslobodi sto
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="min-h-11 rounded-lg bg-amber-400 px-3 font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50"
+                [disabled]="store.busy()"
+                (click)="store.freeTable()"
+              >
+                Oslobodi sto
+              </button>
+            }
+            @if (store.order()) {
+              <button
+                type="button"
+                class="min-h-11 rounded-lg bg-amber-900 px-1 text-[0.95rem] font-semibold text-amber-50 hover:bg-amber-800"
+                (click)="store.startTransfer()"
+              >
+                Prebaci račun na drugi sto
+              </button>
+            }
+            <button
+              type="button"
+              class="min-h-11 rounded-lg bg-amber-900 px-1 text-[0.95rem] font-semibold text-amber-50 hover:bg-amber-800"
+              (click)="store.startMoving(next)"
+            >
+              Prebaci rezervaciju na drugi sto
+            </button>
+          </div>
+        </section>
+      }
       @if (store.order(); as order) {
         <ul
           class="mt-3 min-h-24 flex-1 divide-y divide-slate-800 overflow-y-auto [scrollbar-width:thin]"
@@ -129,14 +176,16 @@ import { PosStore } from './pos.store';
             <span class="font-semibold">Ukupno</span>
             <span class="text-3xl font-extrabold tabular-nums">{{ whole(store.total()) }} RSD</span>
           </p>
-          <button
-            type="button"
-            class="mt-3 h-14 w-full rounded-lg bg-emerald-500 text-lg font-bold text-slate-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
-            [disabled]="order.items.length === 0"
-            (click)="store.openCheckout()"
-          >
-            Naplati i zatvori sto
-          </button>
+          @if (!store.alert()) {
+            <button
+              type="button"
+              class="mt-3 h-14 w-full rounded-lg bg-emerald-500 text-lg font-bold text-slate-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-40"
+              [disabled]="order.items.length === 0"
+              (click)="store.openCheckout()"
+            >
+              Naplati i zatvori sto
+            </button>
+          }
           @if (cancelling()) {
             <div role="alert" class="mt-2 flex flex-wrap items-center gap-2">
               <span class="flex-1 text-slate-200">Poništiti ceo račun?</span>
@@ -153,13 +202,15 @@ import { PosStore } from './pos.store';
             </div>
           } @else {
             <div class="mt-2 flex gap-2">
-              <button
-                type="button"
-                class="btn-secondary flex-1 px-2"
-                (click)="store.startTransfer()"
-              >
-                Prebaci na drugi sto
-              </button>
+              @if (!store.alert()) {
+                <button
+                  type="button"
+                  class="btn-secondary flex-1 px-2"
+                  (click)="store.startTransfer()"
+                >
+                  Prebaci na drugi sto
+                </button>
+              }
               @if (order.items.length === 0 || store.isAdmin()) {
                 <button
                   type="button"
@@ -184,14 +235,21 @@ import { PosStore } from './pos.store';
         <p class="mt-4 text-slate-300">
           Rezervisano za
           <span class="font-semibold text-white">{{ guest.guestName ?? 'gosta' }}</span>,
-          {{ time(guest.startTime) }}–{{ time(guest.endTime) }}, osoba: {{ guest.guestCount }}.
+          {{ time(guest.startTime) }}–{{ time(guest.endTime) }}, {{ people(guest.guestCount) }}.
         </p>
         <button type="button" class="btn-primary mt-4 h-14" (click)="store.seatGuest(guest)">
           Gost je stigao, otvori račun
         </button>
+        <button type="button" class="btn-secondary mt-2" (click)="store.startMoving(guest)">
+          Prebaci rezervaciju na drugi sto
+        </button>
       } @else {
         <p class="mt-4 text-slate-300">Za ovaj sto nema otvorenog računa.</p>
-        <button type="button" class="btn-primary mt-4 h-14" (click)="store.pickTable(table)">
+        <button
+          type="button"
+          class="btn-primary mt-4 h-14"
+          (click)="table.status === 'OCCUPIED' ? store.openBill(table) : store.pickTable(table)"
+        >
           Otvori račun
         </button>
       }
@@ -210,6 +268,7 @@ export class OrderPanel {
   protected readonly discounts = DISCOUNTS;
   protected readonly whole = formatWhole;
   protected readonly time = formatTime;
+  protected readonly people = people;
 
   private readonly orderId = computed(() => this.store.order()?.id);
   protected readonly noting = linkedSignal<string | undefined, string | null>({

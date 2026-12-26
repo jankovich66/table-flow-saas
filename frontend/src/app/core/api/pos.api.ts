@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { CloseOrderRequest, Order, PosState } from '../models/api.models';
+import { CloseOrderRequest, Order, PosState, Report } from '../models/api.models';
 
 /** Samo za osoblje; lokal se određuje iz prijave. */
 @Injectable({ providedIn: 'root' })
@@ -14,8 +14,11 @@ export class PosApi {
     return this.http.get<PosState>(`${this.url}/state`);
   }
 
-  open(tableId: string): Observable<Order> {
-    return this.http.post<Order>(`${this.url}/tables/${tableId}/open-order`, {});
+  /** Bez potvrde server odbija sto koji ima rezervaciju u naredna 2 sata. */
+  open(tableId: string, acknowledgedReservationId?: string): Observable<Order> {
+    return this.http.post<Order>(`${this.url}/tables/${tableId}/open-order`, {
+      acknowledgedReservationId,
+    });
   }
 
   addItem(orderId: string, menuItemId: string): Observable<Order> {
@@ -34,12 +37,24 @@ export class PosApi {
     return this.http.delete<Order>(`${this.url}/orders/${orderId}/items/${itemId}`);
   }
 
-  transfer(orderId: string, tableId: string): Observable<Order> {
-    return this.http.post<Order>(`${this.url}/orders/${orderId}/transfer`, { tableId });
+  transfer(
+    orderId: string,
+    tableId: string,
+    acknowledgedReservationId?: string,
+  ): Observable<Order> {
+    return this.http.post<Order>(`${this.url}/orders/${orderId}/transfer`, {
+      tableId,
+      acknowledgedReservationId,
+    });
   }
 
   close(orderId: string, request: CloseOrderRequest): Observable<Order> {
     return this.http.post<Order>(`${this.url}/orders/${orderId}/close`, request);
+  }
+
+  /** Samo za administratora; bez perioda vraća današnji radni dan. */
+  report(period?: { from: string; to: string }): Observable<Report> {
+    return this.http.get<Report>(`${this.url}/reports`, { params: { ...period } });
   }
 
   cancel(orderId: string): Observable<Order> {

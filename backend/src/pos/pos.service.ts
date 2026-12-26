@@ -15,15 +15,20 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   addMinutes,
   BLOCKING_STATUSES,
+  GUARD_MINUTES,
   OPEN_ORDER_BLOCK_MINUTES,
   SEATED_STATUSES,
 } from '../reservations/reservation-rules';
+import type { StaffReservationDto } from '../reservations/dto/staff-reservation.dto';
 import { RestaurantsService } from '../restaurants/restaurants.service';
 import { CloseOrderDto, OrderDto, PosStateDto } from './dto/pos.dto';
 import { returnAllStock } from './order-items.service';
 import { lockOpenOrder, ORDER_FIELDS, toOrderDto } from './orders';
 import { discounted, subtotalOf } from './pos-math';
 import { PosTablesService } from './pos-tables.service';
+
+/** Kasa učitava stanje jednom u minutu, pa rezervacije dobija malo ranije. */
+const STATE_MARGIN_MINUTES = 5;
 
 @Injectable()
 export class PosService {
@@ -47,7 +52,7 @@ export class PosService {
         durationMinutes: OPEN_ORDER_BLOCK_MINUTES,
       },
     );
-    const [orders, menu, reservations] = await Promise.all([
+    const [orders, menu, reservations, upcoming] = await Promise.all([
       this.prisma.tableOrder.findMany({
         where: { restaurantId, status: OrderStatus.OPEN },
         select: ORDER_FIELDS,
@@ -70,6 +75,18 @@ export class PosService {
         include: { table: { select: { tableNumber: true } } },
         orderBy: { startTime: 'asc' },
       }),
+      this.prisma.reservation.findMany({
+        where: {
+          restaurantId,
+          status: ReservationStatus.CONFIRMED,
+          endTime: { gt: now },
+          startTime: {
+            lt: addMinutes(now, GUARD_MINUTES + STATE_MARGIN_MINUTES),
+          },
+        },
+        include: { table: { select: { tableNumber: true } } },
+        orderBy: { startTime: 'asc' },
+      }),
     ]);
     return {
       zones,
@@ -77,10 +94,8 @@ export class PosService {
       tables,
       orders: orders.map(toOrderDto),
       menu,
-      reservations: reservations.map(({ table, ...reservation }) => ({
-        ...reservation,
-        tableNumber: table.tableNumber,
-      })),
+      reservations: reservations.map(toStaffReservation),
+      upcoming: upcoming.map(toStaffReservation),
     };
   }
 
@@ -182,4 +197,11 @@ export class PosService {
       await this.tables.notifyUntilNow(reservation, reason);
     }
   }
+}
+
+function toStaffReservation({
+  table,
+  ...reservation
+}: Reservation & { table: { tableNumber: number } }): StaffReservationDto {
+  return { ...reservation, tableNumber: table.tableNumber };
 }
