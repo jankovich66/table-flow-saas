@@ -89,6 +89,8 @@ model Restaurant {
   zones                             FloorZone[]
   tables                            RestaurantTable[]
   reservations                      Reservation[]
+  menuCategories                    MenuCategory[]
+  menuItems                         MenuItem[]
   createdAt                         DateTime          @default(now()) @db.Timestamptz(3)
   updatedAt                         DateTime          @updatedAt @db.Timestamptz(3)
 
@@ -176,4 +178,47 @@ model Reservation {
   @@index([tableId, startTime, endTime])
   @@index([restaurantId, startTime])
   @@index([status, expiresAt])
+}
+
+/// Kategorije i artikli se arhiviraju umesto brisanja, zbog budućih računa.
+model MenuCategory {
+  id           String     @id @default(uuid()) @db.Uuid
+  restaurantId String     @db.Uuid
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         String
+  sortOrder    Int
+  /// false znači da je kategorija arhivirana
+  active       Boolean    @default(true)
+  items        MenuItem[]
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+
+  @@unique([restaurantId, name], where: { active: true })
+  /// Meta za strani ključ koji čuva da artikal i kategorija budu iz istog lokala
+  @@unique([id, restaurantId])
+}
+
+/// Migracija dodatno sadrži CHECK ograničenja za cenu i zalihe.
+model MenuItem {
+  id            String       @id @default(uuid()) @db.Uuid
+  restaurantId  String       @db.Uuid
+  restaurant    Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  categoryId    String       @db.Uuid
+  /// NoAction se proverava na kraju naredbe, pa brisanje lokala može da prođe
+  category      MenuCategory @relation(fields: [categoryId, restaurantId], references: [id, restaurantId], onDelete: NoAction, onUpdate: NoAction)
+  name          String
+  /// Cena u celim dinarima
+  priceRsd      Int
+  sku           String?
+  /// Ručni prekidač; nezavisan od zaliha
+  isAvailable   Boolean      @default(true)
+  trackStock    Boolean      @default(false)
+  /// Obavezno uz trackStock; inače se čuva, ali ne koristi
+  stockQuantity Int?
+  archivedAt    DateTime?    @db.Timestamptz(3)
+  createdAt     DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime     @updatedAt @db.Timestamptz(3)
+
+  @@unique([restaurantId, sku], where: { archivedAt: null })
+  @@index([categoryId])
 }

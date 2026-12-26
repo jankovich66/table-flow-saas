@@ -229,3 +229,28 @@ export interface StaffMember {
   createdAt: string;
   deactivatedAt: string | null;
 }
+
+export interface MenuItem {
+  id: string;
+  categoryId: string;
+  name: string;
+  /** Celi dinari. */
+  priceRsd: number;
+  sku: string | null;
+  /** Ručni prekidač, nezavisan od zaliha. */
+  isAvailable: boolean;
+  trackStock: boolean;
+  stockQuantity: number | null;
+}
+
+export interface MenuCategory {
+  id: string;
+  name: string;
+  sortOrder: number;
+  items: MenuItem[];
+}
+
+export type NewMenuItem = Pick<MenuItem, 'categoryId' | 'name' | 'priceRsd'> &
+  Partial<Omit<MenuItem, 'id'>>;
+
+export type MenuItemChanges = Partial<Omit<MenuItem, 'id'>>;

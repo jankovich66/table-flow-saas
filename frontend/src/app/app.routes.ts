@@ -51,6 +51,12 @@ export const routes: Routes = [
       import('./features/venue-settings/venue-settings.page').then((m) => m.VenueSettingsPage),
   },
   {
+    path: 'admin/menu',
+    title: 'Cenovnik | Table Flow',
+    canActivate: [adminGuard],
+    loadComponent: () => import('./features/menu/menu.page').then((m) => m.MenuPage),
+  },
+  {
     path: 'admin/staff',
     title: 'Tim | Table Flow',
     canActivate: [adminGuard],

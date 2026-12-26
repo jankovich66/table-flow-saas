@@ -18,6 +18,7 @@ import { AuthStore } from '../core/auth/auth.store';
               <a routerLink="/admin/floor-editor" class="py-2 text-slate-200 hover:text-white"
                 >Uredi salu</a
               >
+              <a routerLink="/admin/menu" class="py-2 text-slate-200 hover:text-white">Cenovnik</a>
               <a routerLink="/admin/staff" class="py-2 text-slate-200 hover:text-white">Tim</a>
               <a routerLink="/admin/settings" class="py-2 text-slate-200 hover:text-white"
                 >Podešavanja</a

@@ -155,6 +155,7 @@ Na kraju **zatvori taj prozor**, da sledeće komande ne bi radile nad demo bazom
 
 - Ta lozinka važi za sve test naloge. Bez nje seed odbija da radi nad bazom koja nije na `localhost`.
 - Za samo jedan lokal dodaj `$env:SEED_ONLY = 'kafeterija-trg'`.
+- `npm run seed:menu` dodaje samo cenovnik, i to test lokalima koji ga nemaju. Ostale podatke ne menja.
 - Uz `NODE_ENV=production` seed ne radi.
 
 ## Nove verzije

@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { hash } from 'bcrypt';
+import { addMissingMenus } from './menu-data';
 import { seedPassword } from './seed-password';
 import { assertValidLayout } from '../src/floor-layout/layout-validation';
 import {
@@ -630,6 +631,8 @@ async function seed(
           update: user,
         });
       }
+
+      await addMissingMenus(tx, only);
     },
     { timeout: 30_000 },
   );

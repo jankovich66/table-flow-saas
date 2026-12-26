@@ -3,6 +3,7 @@ import { ScheduleModule } from '@nestjs/schedule';
 import { AuthModule } from './auth/auth.module';
 import { FloorLayoutModule } from './floor-layout/floor-layout.module';
 import { HealthController } from './health/health.controller';
+import { MenuModule } from './menu/menu.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ReservationsModule } from './reservations/reservations.module';
 import { StaffModule } from './staff/staff.module';
@@ -17,6 +18,7 @@ import { RestaurantsModule } from './restaurants/restaurants.module';
     ReservationsModule,
     FloorLayoutModule,
     StaffModule,
+    MenuModule,
   ],
   controllers: [HealthController],
 })
