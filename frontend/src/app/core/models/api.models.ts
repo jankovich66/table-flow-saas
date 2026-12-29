@@ -1,6 +1,8 @@
 /** Tipovi usklađeni sa DTO klasama iz /backend. Datumi su ISO stringovi. */
 
 export type TableShape = 'ROUND' | 'RECTANGLE';
+/** EXTERNAL: lokal koristi svoju kasu, a naša se ne prikazuje. */
+export type PosMode = 'BUILT_IN' | 'EXTERNAL';
 export type TableStatus = 'FREE' | 'HELD' | 'RESERVED' | 'OCCUPIED';
 export type FixtureType = 'BAR' | 'ENTRANCE' | 'WALL' | 'RESTROOM';
 export type ReservationStatus =
@@ -34,12 +36,18 @@ export interface ArrivalSettings {
   qrCheckInEnabled: boolean;
 }
 
-export type UpdateVenueRequest = Partial<Omit<Restaurant, 'id' | 'slug'> & ArrivalSettings>;
+export type UpdateVenueRequest = Partial<
+  Omit<Restaurant, 'id' | 'slug'> & ArrivalSettings & { posMode: PosMode }
+>;
 
 export interface VenueSettings extends Restaurant, ArrivalSettings {
   /** Potvrđene rezervacije koje tek predstoje. */
   upcomingReservations: number;
   upcomingOutsideHours: number;
+  posMode: PosMode;
+  /** Sam ključ se vidi samo jednom, pri pravljenju. */
+  externalPosKeyActive: boolean;
+  externalPosLastSyncAt: string | null;
 }
 
 export interface FloorZone {
@@ -65,6 +73,8 @@ export interface TableAvailability {
 
 export interface RestaurantAvailability {
   restaurant: Restaurant;
+  /** Kasa lokala se ne javlja, pa zauzeće možda kasni. */
+  posDelayed: boolean;
   startTime: string;
   endTime: string;
   zones: FloorZone[];
@@ -172,7 +182,9 @@ export interface TableStatusChangedEvent {
     | 'NO_SHOW'
     | 'CANCELLED'
     | 'EXPIRED'
-    | 'TRANSFERRED';
+    | 'TRANSFERRED'
+    | 'POS_OPENED'
+    | 'POS_CLOSED';
 }
 
 export type RoomAck = { ok: true; restaurantId: string } | { ok: false; error: string };
@@ -181,6 +193,7 @@ export interface StaffRestaurant {
   id: string;
   name: string;
   slug: string;
+  posMode: PosMode;
 }
 
 export interface StaffUser {

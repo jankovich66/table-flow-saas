@@ -19,7 +19,7 @@ import {
 export const SESSION_HOURS = 12;
 
 const WITH_RESTAURANT = {
-  restaurant: { select: { id: true, name: true, slug: true } },
+  restaurant: { select: { id: true, name: true, slug: true, posMode: true } },
 } as const;
 
 type Account = User & { restaurant: StaffRestaurantDto | null };

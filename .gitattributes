@@ -1,2 +1,5 @@
 # Isti krajevi redova na svim sistemima (Prettier očekuje LF)
 * text=auto eol=lf
+
+# Windows pokretač ne radi pouzdano sa LF
+*.bat text eol=crlf

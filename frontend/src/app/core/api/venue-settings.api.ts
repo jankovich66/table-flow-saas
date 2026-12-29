@@ -17,4 +17,13 @@ export class VenueSettingsApi {
   update(changes: UpdateVenueRequest): Observable<VenueSettings> {
     return this.http.patch<VenueSettings>(this.url, changes);
   }
+
+  /** Nov ključ za postojeću kasu; stari odmah prestaje da važi. */
+  createPosKey(): Observable<{ key: string }> {
+    return this.http.post<{ key: string }>(`${this.url}/external-pos-key`, {});
+  }
+
+  revokePosKey(): Observable<void> {
+    return this.http.delete<void>(`${this.url}/external-pos-key`);
+  }
 }

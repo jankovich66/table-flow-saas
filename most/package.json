@@ -1,0 +1,28 @@
+{
+  "name": "table-flow-most",
+  "version": "1.0.0",
+  "description": "Povezuje postojeću kasu lokala sa Table Flow-om, bez izmena u kasi",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.window.json",
+    "start": "node dist/src/main.js",
+    "pregled": "node dist/src/inspect.js",
+    "test": "npm run build && node --test \"dist/test/*.test.js\""
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "devDependencies": {
+    "@types/mssql": "^12.3.2",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "typescript": "^5.9.3"
+  },
+  "optionalDependencies": {
+    "mssql": "^12.8.9",
+    "mysql2": "^3.27.0",
+    "node-firebird": "^2.28.0",
+    "pg": "^8.23.1"
+  }
+}

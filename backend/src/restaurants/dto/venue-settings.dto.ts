@@ -1,8 +1,16 @@
 import { ApiProperty, OmitType, PartialType } from '@nestjs/swagger';
-import { IsBoolean, IsInt, IsOptional, Max, Min } from 'class-validator';
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsOptional,
+  Max,
+  Min,
+} from 'class-validator';
 import { NewRestaurantDto } from '../../auth/dto/register-restaurant.dto';
 import { IfSent } from '../../common/if-sent.decorator';
 import { EmptyAs } from '../../common/transforms';
+import { PosMode } from '../../generated/prisma/enums';
 import { RestaurantDto } from './restaurant.dto';
 import {
   LastSeatingTime,
@@ -45,6 +53,11 @@ export class UpdateVenueSettingsDto extends PartialType(
   @IfSent()
   @IsBoolean()
   qrCheckInEnabled?: boolean;
+
+  @ApiProperty({ required: false, enum: PosMode, enumName: 'PosMode' })
+  @IfSent()
+  @IsEnum(PosMode)
+  posMode?: PosMode;
 }
 
 export class VenueSettingsDto extends RestaurantDto {
@@ -53,6 +66,15 @@ export class VenueSettingsDto extends RestaurantDto {
 
   @ApiProperty({ description: 'Gost sam potvrđuje dolazak QR kodom na stolu' })
   qrCheckInEnabled!: boolean;
+
+  @ApiProperty({ enum: PosMode, enumName: 'PosMode' })
+  posMode!: PosMode;
+
+  @ApiProperty({ description: 'Postoji ključ za spoljnu kasu' })
+  externalPosKeyActive!: boolean;
+
+  @ApiProperty({ type: Date, nullable: true })
+  externalPosLastSyncAt!: Date | null;
 
   @ApiProperty({ description: 'Potvrđene rezervacije koje tek predstoje' })
   upcomingReservations!: number;

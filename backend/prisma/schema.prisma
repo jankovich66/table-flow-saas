@@ -21,6 +21,13 @@ enum VenueType {
   CAFE
 }
 
+enum PosMode {
+  /// Naša POS kasa
+  BUILT_IN
+  /// Postojeća kasa lokala, preko /pos-integration/sync
+  EXTERNAL
+}
+
 enum BookingMode {
   RESERVATIONS_AND_LIVE
   /// Bez rezervacija: gosti samo vide slobodne stolove
@@ -79,27 +86,35 @@ model User {
 }
 
 model Restaurant {
-  id                                String            @id @default(uuid()) @db.Uuid
+  id                                String                   @id @default(uuid()) @db.Uuid
   name                              String
-  slug                              String            @unique
+  slug                              String                   @unique
   description                       String?
   address                           String
   city                              String
   /// "HH:mm", lokalno vreme
-  openingTime                       String            @db.VarChar(5)
+  openingTime                       String                   @db.VarChar(5)
   /// "HH:mm", lokalno vreme; može biti i posle ponoći, npr. "01:00"
-  closingTime                       String            @db.VarChar(5)
+  closingTime                       String                   @db.VarChar(5)
   /// "HH:mm", lokalno vreme; posle njega se gosti ne primaju
-  lastSeatingTime                   String?           @db.VarChar(5)
+  lastSeatingTime                   String?                  @db.VarChar(5)
   /// Trajanje rezervacije kada zahtev ne navede drugo
-  defaultReservationDurationMinutes Int               @default(120)
+  defaultReservationDurationMinutes Int                      @default(120)
   imageUrl                          String?
-  venueType                         VenueType         @default(RESTAURANT)
-  bookingMode                       BookingMode       @default(RESERVATIONS_AND_LIVE)
+  venueType                         VenueType                @default(RESTAURANT)
+  bookingMode                       BookingMode              @default(RESERVATIONS_AND_LIVE)
   /// Koliko se sto čuva gostu koji kasni; null isključuje automatski No-Show
-  noShowGraceMinutes                Int?              @default(15)
+  noShowGraceMinutes                Int?                     @default(15)
   /// Gost sam potvrđuje dolazak skeniranjem QR koda na stolu
-  qrCheckInEnabled                  Boolean           @default(false)
+  qrCheckInEnabled                  Boolean                  @default(false)
+  posMode                           PosMode                  @default(BUILT_IN)
+  /// SHA-256 tajnog ključa kojim se javlja postojeća kasa lokala
+  externalPosKeyHash                String?                  @unique @db.VarChar(64)
+  externalPosLastSyncAt             DateTime?                @db.Timestamptz(3)
+  /// Pokretanje mosta i redni broj poslednjeg spiska, da stariji ne pregazi noviji
+  externalPosSession                String?                  @db.Uuid
+  externalPosSequence               Int                      @default(0)
+  externalOccupancies               ExternalTableOccupancy[]
   users                             User[]
   zones                             FloorZone[]
   tables                            RestaurantTable[]
@@ -107,8 +122,8 @@ model Restaurant {
   menuCategories                    MenuCategory[]
   menuItems                         MenuItem[]
   orders                            TableOrder[]
-  createdAt                         DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt                         DateTime          @updatedAt @db.Timestamptz(3)
+  createdAt                         DateTime                 @default(now()) @db.Timestamptz(3)
+  updatedAt                         DateTime                 @updatedAt @db.Timestamptz(3)
 
   @@index([city])
 }
@@ -163,7 +178,8 @@ model RestaurantTable {
   restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   reservations Reservation[]
 
-  orders TableOrder[]
+  orders            TableOrder[]
+  externalOccupancy ExternalTableOccupancy?
 
   /// Tajni deo adrese na QR nalepnici; nov token poništava staru nalepnicu
   qrToken String @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)")) @db.VarChar(32)
@@ -175,6 +191,19 @@ model RestaurantTable {
   /// Meta za strani ključ računa: sto i račun su iz istog lokala
   @@unique([id, restaurantId])
   @@index([zoneId])
+}
+
+/// Sto koji je trenutno otvoren u postojećoj kasi lokala. Red nestaje kada ga
+/// kasa zatvori; artikli, iznosi i istorija se ne čuvaju.
+model ExternalTableOccupancy {
+  tableId      String          @id @db.Uuid
+  table        RestaurantTable @relation(fields: [tableId, restaurantId], references: [id, restaurantId], onDelete: Cascade)
+  restaurantId String          @db.Uuid
+  restaurant   Restaurant      @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  openedAt     DateTime        @db.Timestamptz(3)
+
+  @@unique([tableId, restaurantId])
+  @@index([restaurantId])
 }
 
 /// Migracija dodatno sadrži CHECK i EXCLUDE ograničenja (reservation_time_valid,

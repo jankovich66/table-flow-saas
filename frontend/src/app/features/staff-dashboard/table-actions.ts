@@ -35,6 +35,10 @@ import { WalkInForm } from './walk-in-form';
             [busy]="store.busy()"
             (seated)="store.seatWalkIn(table, $event.guestCount, $event.durationMinutes)"
           />
+        } @else if (table.status === 'OCCUPIED' && !table.occupiedUntil) {
+          <p class="mt-6 text-slate-300">
+            Sto je otvoren u kasi. Oslobodiće se sam kada ga tamo zatvoriš.
+          </p>
         } @else {
           <p role="status" class="mt-6 text-slate-300">Učitavanje podataka o stolu…</p>
         }

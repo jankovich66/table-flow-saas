@@ -6,7 +6,7 @@ import {
 import { toLocal } from '../common/local-time';
 import { isUniqueViolation } from '../common/prisma-errors';
 import type { Prisma, Reservation } from '../generated/prisma/client';
-import { ReservationStatus } from '../generated/prisma/enums';
+import { PosMode, ReservationStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { TableStatusChangeReason } from '../realtime/table-status-changed.event';
 import { TableStatusNotifier } from '../realtime/table-status-notifier.service';
@@ -29,6 +29,7 @@ import {
   HOURS_FIELDS,
   HOURS_MESSAGE,
 } from '../reservations/reservations.service';
+import { externalPosException } from './built-in-pos.guard';
 import { OpenOrderDto, OrderDto, TransferOrderDto } from './dto/pos.dto';
 import { lockOpenOrder, ORDER_FIELDS, toOrderDto } from './orders';
 
@@ -50,6 +51,7 @@ export class PosTablesService {
     const { order, seated, expired } = await this.prisma
       .$transaction(async (tx) => {
         const [table] = await lockTables(tx, restaurantId, [tableId]);
+        await assertBuiltInPos(tx, restaurantId);
         if (await findOpenOrder(tx, tableId)) {
           throw alreadyOpen();
         }
@@ -230,6 +232,19 @@ export class PosTablesService {
         endTime,
       },
     });
+  }
+}
+
+/** Čeka započetu promenu režima, a nova čeka da se ovaj račun upiše. */
+async function assertBuiltInPos(
+  tx: Prisma.TransactionClient,
+  restaurantId: string,
+): Promise<void> {
+  const [{ posMode }] = await tx.$queryRaw<{ posMode: PosMode }[]>`
+    SELECT "posMode" FROM "Restaurant"
+    WHERE "id" = ${restaurantId}::uuid FOR SHARE`;
+  if (posMode !== PosMode.BUILT_IN) {
+    throw externalPosException();
   }
 }
 

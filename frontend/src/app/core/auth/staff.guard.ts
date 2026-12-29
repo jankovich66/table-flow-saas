@@ -22,6 +22,18 @@ export const adminGuard: CanActivateFn = () => {
   );
 };
 
+/** Lokal sa svojom kasom nema šta da traži u našoj. */
+export const posGuard: CanActivateFn = () => {
+  const router = inject(Router);
+  const auth = inject(AuthStore);
+  return auth.verify().pipe(
+    map((valid) => {
+      if (!valid) return router.createUrlTree(['/login']);
+      return auth.usesBuiltInPos() || router.createUrlTree(['/staff/dashboard']);
+    }),
+  );
+};
+
 /** Prijavljen radnik nema šta da traži na stranici za prijavu. */
 export const guestGuard: CanActivateFn = () =>
   inject(AuthStore).user() ? inject(Router).createUrlTree(['/staff/dashboard']) : true;

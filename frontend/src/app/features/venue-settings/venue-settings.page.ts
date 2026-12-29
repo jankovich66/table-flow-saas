@@ -9,6 +9,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { EMPTY, catchError, filter, interval, switchMap } from 'rxjs';
 import { errorMessage } from '../../core/api/api-error';
 import { VenueSettingsApi } from '../../core/api/venue-settings.api';
 import { AuthStore } from '../../core/auth/auth.store';
@@ -16,7 +17,10 @@ import { VenueSettings } from '../../core/models/api.models';
 import { HasUnsavedChanges } from '../../core/unsaved-changes.guard';
 import { Notice } from '../../shared/notice';
 import { createVenueForm, VenueFields, venueFormError } from '../../shared/venue-fields';
+import { ExternalPosKey } from './external-pos-key';
 
+/** Dok vlasnik povezuje kasu, stranica sama pokazuje kada se javila. */
+const POS_REFRESH_MS = 10_000;
 const GRACE_MINUTES = [10, 15, 20, 30];
 
 type SettingsForm = ReturnType<typeof createSettingsForm>;
@@ -26,12 +30,13 @@ function createSettingsForm(settings: VenueSettings) {
     venue: createVenueForm(settings),
     noShowGraceMinutes: new FormControl(settings.noShowGraceMinutes),
     qrCheckInEnabled: new FormControl(settings.qrCheckInEnabled, { nonNullable: true }),
+    posMode: new FormControl(settings.posMode, { nonNullable: true }),
   });
 }
 
 @Component({
   selector: 'app-venue-settings-page',
-  imports: [Notice, ReactiveFormsModule, RouterLink, VenueFields],
+  imports: [ExternalPosKey, Notice, ReactiveFormsModule, RouterLink, VenueFields],
   template: `
     <main class="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
       <h1 class="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
@@ -86,6 +91,53 @@ function createSettingsForm(settings: VenueSettings) {
             >
           </section>
 
+          <section aria-labelledby="pos-title" class="mt-10 border-t border-slate-800 pt-6">
+            <h2 id="pos-title" class="text-xl font-bold text-white">Kasa</h2>
+            <div class="mt-4 grid gap-3" role="radiogroup" aria-labelledby="pos-title">
+              <label class="choice items-start">
+                <input
+                  type="radio"
+                  class="mt-1 size-4 shrink-0 accent-emerald-400"
+                  formControlName="posMode"
+                  value="BUILT_IN"
+                />
+                <span>
+                  <span class="block font-semibold text-white">Table Flow POS kasa</span>
+                  <span class="block text-sm text-slate-400">
+                    Račune otvaraš i naplaćuješ ovde, a mapa se menja sama.
+                  </span>
+                </span>
+              </label>
+              <label class="choice items-start">
+                <input
+                  type="radio"
+                  class="mt-1 size-4 shrink-0 accent-emerald-400"
+                  formControlName="posMode"
+                  value="EXTERNAL"
+                />
+                <span>
+                  <span class="block font-semibold text-white">Kasa koju već imamo</span>
+                  <span class="block text-sm text-slate-400">
+                    Program Most na računaru kase javlja samo koji su stolovi zauzeti, bez artikala
+                    i iznosa. POS kasa se sakriva iz menija.
+                  </span>
+                </span>
+              </label>
+            </div>
+            @if (settings.controls.posMode.value === 'EXTERNAL') {
+              @if (current()?.posMode === 'EXTERNAL') {
+                <app-external-pos-key
+                  class="mt-6"
+                  [active]="current()!.externalPosKeyActive"
+                  [lastSyncAt]="current()!.externalPosLastSyncAt"
+                  (changed)="keyChanged($event)"
+                />
+              } @else {
+                <p class="mt-4 text-slate-300">Prvo sačuvaj izmene, pa ovde napravi ključ.</p>
+              }
+            }
+          </section>
+
           @if (warning(); as text) {
             <p class="mt-6 rounded-lg bg-amber-950 px-4 py-3 text-amber-100">{{ text }}</p>
           }
@@ -128,7 +180,7 @@ export class VenueSettingsPage implements HasUnsavedChanges {
   private readonly auth = inject(AuthStore);
   private readonly destroyRef = inject(DestroyRef);
 
-  private settings: VenueSettings | null = null;
+  protected readonly current = signal<VenueSettings | null>(null);
   protected readonly form = signal<SettingsForm | null>(null);
   /** I ranije sačuvan rok koji nije među ponuđenim. */
   protected readonly graceOptions = computed(() => {
@@ -143,6 +195,17 @@ export class VenueSettingsPage implements HasUnsavedChanges {
 
   constructor() {
     this.load();
+    interval(POS_REFRESH_MS)
+      .pipe(
+        filter(() => this.current()?.posMode === 'EXTERNAL' && !this.saving()),
+        switchMap(() => this.api.get().pipe(catchError(() => EMPTY))),
+        takeUntilDestroyed(),
+      )
+      .subscribe(({ externalPosKeyActive, externalPosLastSyncAt }) =>
+        this.current.update(
+          (settings) => settings && { ...settings, externalPosKeyActive, externalPosLastSyncAt },
+        ),
+      );
   }
 
   confirmDiscard(): boolean {
@@ -163,7 +226,8 @@ export class VenueSettingsPage implements HasUnsavedChanges {
   protected reset(): void {
     this.error.set(null);
     this.saved.set(false);
-    if (this.settings) this.show(this.settings);
+    const saved = this.current();
+    if (saved) this.show(saved);
   }
 
   protected save(form: SettingsForm): void {
@@ -192,7 +256,7 @@ export class VenueSettingsPage implements HasUnsavedChanges {
           this.saving.set(false);
           this.saved.set(true);
           this.show(settings);
-          // Naziv lokala stoji i u prijavi, za konobarski panel.
+          // Naziv lokala i izbor kase stoje i u prijavi, za panel i meni.
           this.auth.verify().subscribe();
         },
         error: (error: unknown) => {
@@ -203,12 +267,24 @@ export class VenueSettingsPage implements HasUnsavedChanges {
       });
   }
 
+  /** Ključ se čuva odmah i ne dira izmene u obrascu. */
+  protected keyChanged(active: boolean): void {
+    this.current.update(
+      (settings) =>
+        settings && {
+          ...settings,
+          externalPosKeyActive: active,
+          externalPosLastSyncAt: active ? settings.externalPosLastSyncAt : null,
+        },
+    );
+  }
+
   protected warnBeforeUnload(event: BeforeUnloadEvent): void {
     if (this.form()?.dirty) event.preventDefault();
   }
 
   private show(settings: VenueSettings): void {
-    this.settings = settings;
+    this.current.set(settings);
     this.form.set(createSettingsForm(settings));
     this.warning.set(upcomingWarning(settings));
   }

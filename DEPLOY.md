@@ -186,6 +186,12 @@ Provera je na `http://localhost:3001/health`.
 - **QR nalepnice štampaj tek na konačnoj adresi sajta.** Adresa je deo QR koda, pa posle promene domena nalepnice moraju ponovo da se odštampaju.
 - **Jedna vremenska zona.** Svi lokali rade po vremenu `Europe/Belgrade`.
 
+## Lokali sa svojom kasom
+
+Program [most](most/README.md) radi na računaru kase u lokalu, a ne na serveru. Render i Vercel ga ne objavljuju, jer grade samo foldere `backend` i `frontend`.
+
+Dok je kasa upaljena, most se javlja svakog minuta, pa server i baza ne spavaju. **Pre prvog pravog lokala proveri mesečno ograničenje rada na besplatnim planovima**, naročito za bazu: kada se potroši, baza može da stane do sledećeg meseca.
+
 ## Česti problemi
 
 | Problem | Uzrok i rešenje |
@@ -195,4 +201,5 @@ Provera je na `http://localhost:3001/health`.
 | Migracija stoji ili prijavljuje *advisory lock* | Migracije idu preko pooler-a. Postavi `DIRECT_URL`. |
 | `/health` vraća `503` | Baza ne odgovara. Proveri `DATABASE_URL` i da li je projekat na Neon-u ili Supabase-u pauziran. |
 | Aplikacija zove `api.example.com` | Build nije išao kroz `npm run build:deploy`. Proveri *Root Directory* i *Build Command* na Vercel-u. |
+| Most javlja da ključ nije ispravan | Vlasnik je napravio nov ključ ili poništio stari. Napravi nov u **Podešavanjima** i upiši ga u most. |
 | Prijava javlja „Previše pokušaja” svim korisnicima | `TRUST_PROXY` nedostaje ili je premali. Vidi korak 5. |

@@ -75,6 +75,7 @@ const availability: RestaurantAvailability = {
     venueType: 'RESTAURANT',
     bookingMode: 'RESERVATIONS_AND_LIVE',
   },
+  posDelayed: false,
   startTime: at('18:00'),
   endTime: at('18:15'),
   zones: [

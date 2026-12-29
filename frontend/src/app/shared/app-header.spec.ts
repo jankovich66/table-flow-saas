@@ -6,6 +6,7 @@ import { AppHeader } from './app-header';
 
 describe('AppHeader', () => {
   const logout = jasmine.createSpy('logout');
+  const usesBuiltInPos = signal(true);
   let router: Router;
 
   async function logoutFrom(url: string): Promise<void> {
@@ -27,7 +28,7 @@ describe('AppHeader', () => {
         ]),
         {
           provide: AuthStore,
-          useValue: { user: signal({ id: 'u1' }), canManage: signal(true), logout },
+          useValue: { user: signal({ id: 'u1' }), canManage: signal(true), usesBuiltInPos, logout },
         },
       ],
     });
@@ -40,6 +41,17 @@ describe('AppHeader', () => {
     await logoutFrom('/panel');
     expect(logout).toHaveBeenCalledTimes(2);
     expect(router.url).toBe('/');
+  });
+
+  it('lokal sa svojom kasom nema link do naše', () => {
+    const fixture = TestBed.createComponent(AppHeader);
+    const link = () => (fixture.nativeElement as HTMLElement).querySelector('[href="/pos"]');
+    fixture.detectChanges();
+    expect(link()).not.toBeNull();
+    usesBuiltInPos.set(false);
+    fixture.detectChanges();
+    expect(link()).toBeNull();
+    usesBuiltInPos.set(true);
   });
 
   it('ne odjavljuje kada korisnik ostane zbog nesačuvanih izmena', async () => {

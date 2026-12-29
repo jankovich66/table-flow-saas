@@ -76,6 +76,12 @@ import { TableActions } from './table-actions';
                 <app-connection-badge [status]="store.connection()" />
               </div>
             </div>
+            @if (loaded.posDelayed) {
+              <p role="status" class="text-sm text-amber-200">
+                Kasa se ne javlja, pa zauzeće možda kasni. Proveri da li na njenom računaru radi
+                program Most.
+              </p>
+            }
             <app-floor-map
               [tables]="store.tables()"
               [fixtures]="store.fixtures()"

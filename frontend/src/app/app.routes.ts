@@ -1,6 +1,6 @@
 import { Routes } from '@angular/router';
 import { unsavedChangesGuard } from './core/unsaved-changes.guard';
-import { adminGuard, guestGuard, staffGuard } from './core/auth/staff.guard';
+import { adminGuard, guestGuard, posGuard, staffGuard } from './core/auth/staff.guard';
 
 export const routes: Routes = [
   {
@@ -52,7 +52,7 @@ export const routes: Routes = [
   {
     path: 'pos',
     title: 'POS Kasa | Table Flow',
-    canActivate: [staffGuard],
+    canActivate: [posGuard],
     loadComponent: () => import('./features/pos/pos.page').then((m) => m.PosPage),
   },
   {

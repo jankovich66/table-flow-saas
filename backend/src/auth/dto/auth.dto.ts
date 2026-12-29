@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEmail, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { NormalizeEmail } from '../../common/transforms';
-import { UserRole } from '../../generated/prisma/enums';
+import { PosMode, UserRole } from '../../generated/prisma/enums';
 
 export const STAFF_ROLES = [UserRole.ADMIN, UserRole.STAFF] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
@@ -28,6 +28,9 @@ export class StaffRestaurantDto {
 
   @ApiProperty()
   slug!: string;
+
+  @ApiProperty({ enum: PosMode, enumName: 'PosMode' })
+  posMode!: PosMode;
 }
 
 export class StaffUserDto {

@@ -16,7 +16,7 @@ const session: LoginResponse = {
     email: 'staff@test.rs',
     name: 'Osoblje',
     role: 'STAFF',
-    restaurant: { id: 'r1', name: 'Test', slug: 'test' },
+    restaurant: { id: 'r1', name: 'Test', slug: 'test', posMode: 'BUILT_IN' },
     posOnly: false,
   },
 };

@@ -275,6 +275,15 @@ export class FloorLayoutService {
       );
     }
 
+    const external = await tx.externalTableOccupancy.findMany({
+      where: { tableId: { in: deletedIds } },
+    });
+    if (external.length > 0) {
+      throw new ConflictException(
+        `Sto je otvoren u kasi lokala i ne može da se obriše: ${numberOf(new Set(external.map((o) => o.tableId)))}`,
+      );
+    }
+
     const reserved = new Set(
       reservations
         .map((r) => r.tableId)

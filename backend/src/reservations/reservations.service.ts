@@ -33,6 +33,7 @@ import {
   HoursProblem,
   OpeningHours,
 } from './opening-hours';
+import { leaveExternalTable } from './external-occupancy';
 import { lockTables } from './lock-tables';
 import { newReservationCode } from './reservation-code';
 import { isOverlapError } from './overlap-error';
@@ -307,6 +308,9 @@ export class ReservationsService {
           'Sto ima otvoren račun. Naplati ga ili poništi u POS kasi.',
         );
       }
+      if (SEATED_STATUSES.includes(current.status)) {
+        await leaveExternalTable(tx, current.tableId);
+      }
       const [reservation] = await tx.reservation.updateManyAndReturn({
         where: { id, status: current.status, tableId: current.tableId },
         data: { status, expiresAt: null },
@@ -351,7 +355,7 @@ export class ReservationsService {
         if (current.endTime <= now) {
           throw new ConflictException('Termin ove rezervacije je istekao');
         }
-        if (await findOpenOrder(tx, tableId)) {
+        if (await hasPreviousGuest(tx, current)) {
           throw new ConflictException(
             'Prethodni gost ima otvoren račun. Naplati ga ili prebaci na drugi sto.',
           );
@@ -505,7 +509,7 @@ export class ReservationsService {
         // Gost na novom stolu je ostao duže i još nije platio.
         if (
           current.startTime < addMinutes(now, OPEN_ORDER_BLOCK_MINUTES) &&
-          (await findOpenOrder(tx, tableId))
+          (await isTableOpen(tx, tableId))
         ) {
           throw overlapException();
         }
@@ -603,7 +607,7 @@ export class ReservationsService {
           // Gost je ostao duže od predviđenog i još nije platio.
           if (
             startTime < addMinutes(now, OPEN_ORDER_BLOCK_MINUTES) &&
-            (await findOpenOrder(tx, tableId))
+            (await isTableOpen(tx, tableId))
           ) {
             throw overlapException();
           }
@@ -704,6 +708,39 @@ export function findOpenOrder(
     where: { tableId, status: OrderStatus.OPEN },
     select: { id: true },
   });
+}
+
+/** Sto je otvoren u našoj ili u spoljnoj kasi. */
+export async function isTableOpen(
+  tx: Prisma.TransactionClient,
+  tableId: string,
+): Promise<boolean> {
+  return (
+    (await findOpenOrder(tx, tableId)) !== null ||
+    (await tx.externalTableOccupancy.count({ where: { tableId } })) > 0
+  );
+}
+
+/**
+ * Za stolom je i dalje neko ko nije ovaj gost. U spoljnoj kasi konobar često
+ * prvo otvori račun, pa tek onda unese kod: sto otvoren oko početka termina
+ * pripada gostu sa rezervacijom. Za zakasnelog gosta to više ne može da se zna.
+ */
+async function hasPreviousGuest(
+  tx: Prisma.TransactionClient,
+  { tableId, startTime, status }: Reservation,
+): Promise<boolean> {
+  if (await findOpenOrder(tx, tableId)) {
+    return true;
+  }
+  const external = await tx.externalTableOccupancy.findUnique({
+    where: { tableId },
+  });
+  return (
+    !!external &&
+    (status === ReservationStatus.NO_SHOW ||
+      external.openedAt < addMinutes(startTime, -CHECK_IN_EARLY_MINUTES))
+  );
 }
 
 function liveOnlyException(): ConflictException {

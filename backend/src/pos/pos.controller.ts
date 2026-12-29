@@ -37,6 +37,7 @@ import {
   UpdateOrderItemDto,
 } from './dto/pos.dto';
 import { SwitchOperatorDto } from './dto/switch-operator.dto';
+import { BuiltInPosGuard } from './built-in-pos.guard';
 import { OperatorService } from './operator.service';
 import { OrderItemsService } from './order-items.service';
 import { PosTablesService } from './pos-tables.service';
@@ -46,7 +47,7 @@ import { PosService } from './pos.service';
 @ApiBearerAuth()
 @ApiUnauthorizedResponse({ description: 'Potrebna je prijava' })
 @ApiNotFoundResponse({ description: 'Ne postoji u ovom lokalu' })
-@UseGuards(StaffGuard)
+@UseGuards(StaffGuard, BuiltInPosGuard)
 @Controller('pos')
 export class PosController {
   constructor(

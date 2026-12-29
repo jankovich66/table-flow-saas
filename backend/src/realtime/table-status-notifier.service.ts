@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   addMinutes,
   BLOCKING_STATUSES,
+  OPEN_ORDER_BLOCK_MINUTES,
 } from '../reservations/reservation-rules';
 import { computeLiveTableState } from '../reservations/table-status';
 import { RealtimeGateway } from './realtime.gateway';
@@ -27,12 +28,15 @@ export class TableStatusNotifier {
    * stvarno stanje. Greška pri slanju ne sme da obori već upisanu promenu.
    */
   async notify(
-    reservation: Reservation,
+    reservation: Pick<
+      Reservation,
+      'restaurantId' | 'tableId' | 'startTime' | 'endTime'
+    >,
     reason: TableStatusChangeReason,
   ): Promise<void> {
     const { restaurantId, tableId, startTime, endTime } = reservation;
     try {
-      const [blocking, openOrders] = await Promise.all([
+      const [blocking, openOrders, occupancies] = await Promise.all([
         this.prisma.reservation.findMany({
           where: {
             tableId,
@@ -44,11 +48,12 @@ export class TableStatusNotifier {
         this.prisma.tableOrder.count({
           where: { tableId, status: OrderStatus.OPEN },
         }),
+        this.prisma.externalTableOccupancy.count({ where: { tableId } }),
       ]);
       const state = computeLiveTableState(
         blocking,
         { startTime, endTime },
-        openOrders > 0,
+        openOrders + occupancies > 0,
       );
 
       this.gateway.emitTableStatusChanged({
@@ -67,5 +72,20 @@ export class TableStatusNotifier {
         error instanceof Error ? error.stack : String(error),
       );
     }
+  }
+
+  /** Za stolove koje spoljna kasa otvara i zatvara; ona ne zna kraj boravka. */
+  async notifyNow(
+    restaurantId: string,
+    tableIds: string[],
+    reason: TableStatusChangeReason,
+  ): Promise<void> {
+    const startTime = new Date();
+    const endTime = addMinutes(startTime, OPEN_ORDER_BLOCK_MINUTES);
+    await Promise.all(
+      tableIds.map((tableId) =>
+        this.notify({ restaurantId, tableId, startTime, endTime }, reason),
+      ),
+    );
   }
 }

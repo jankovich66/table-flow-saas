@@ -92,6 +92,9 @@
             />
             <app-connection-badge [status]="floor.connection()" />
           </div>
+          @if (posDelayed()) {
+            <p role="status" class="text-sm text-amber-200">Podatak sa kase možda kasni.</p>
+          }
           <app-floor-map
             [tables]="floor.tables()"
             [fixtures]="floor.fixtures()"

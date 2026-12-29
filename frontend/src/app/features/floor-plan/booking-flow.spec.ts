@@ -34,6 +34,7 @@ const availability: RestaurantAvailability = {
     venueType: 'RESTAURANT',
     bookingMode: 'RESERVATIONS_AND_LIVE',
   },
+  posDelayed: false,
   startTime: START,
   endTime: END,
   zones: [{ id: 'z1', name: 'Glavna sala' }],

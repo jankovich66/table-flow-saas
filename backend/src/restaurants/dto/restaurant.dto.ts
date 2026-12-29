@@ -106,6 +106,12 @@ export class RestaurantAvailabilityDto {
   @ApiProperty({ type: RestaurantDto })
   restaurant!: RestaurantDto;
 
+  @ApiProperty({
+    description:
+      'Lokal koristi svoju kasu, a ona se ne javlja: zauzeće možda kasni',
+  })
+  posDelayed!: boolean;
+
   @ApiProperty()
   startTime!: Date;
 

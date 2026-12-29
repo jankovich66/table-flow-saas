@@ -5,7 +5,7 @@ import { ReservationStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { TableStatusNotifier } from '../realtime/table-status-notifier.service';
 import { arrivalDeadlineOf } from './arrival-window';
-import { findOpenOrder } from './reservations.service';
+import { isTableOpen } from './reservations.service';
 
 const CHECK_INTERVAL_MS = 30_000;
 
@@ -68,7 +68,7 @@ export class NoShowService {
         SELECT "id" FROM "RestaurantTable"
         WHERE "id" = ${tableId}::uuid FOR UPDATE`;
       // Račun pre roka: naplata u istom upisu zatvara račun i produžava rok.
-      if (await findOpenOrder(tx, tableId)) {
+      if (await isTableOpen(tx, tableId)) {
         return null;
       }
       const current = await tx.reservation.findUniqueOrThrow({

@@ -50,6 +50,14 @@ export class FloorPlanPage implements OnInit {
     const restaurant = this.floor.restaurant();
     return this.floor.live() && !!restaurant && !closedNotice(restaurant, this.clock.now());
   });
+  /** Kasa lokala ćuti; važi samo za danas i dok lokal radi. */
+  protected readonly posDelayed = computed(() => {
+    const loaded = this.floor.availability();
+    if (!loaded?.posDelayed) return false;
+    const now = this.clock.now();
+    const today = this.floor.live() || this.floor.slot().date === toSelection(new Date(now)).date;
+    return today && !closedNotice(loaded.restaurant, now);
+  });
   protected readonly maxPartySize = computed(() => {
     const capacities = this.floor.availability()?.tables.map((t) => t.capacity) ?? [];
     return capacities.length > 0 ? Math.max(...capacities) : DEFAULT_MAX_PARTY;

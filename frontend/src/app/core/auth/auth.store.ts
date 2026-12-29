@@ -16,6 +16,8 @@ export class AuthStore {
   readonly isAdmin = computed(() => this.user()?.role === 'ADMIN');
   /** Stranice za administratora traže lozinku; PIN za njih nije dovoljan. */
   readonly canManage = computed(() => this.isAdmin() && !this.user()?.posOnly);
+  /** Lokal koji koristi svoju kasu ne vidi našu. */
+  readonly usesBuiltInPos = computed(() => this.user()?.restaurant.posMode !== 'EXTERNAL');
   readonly token = computed(() => this.session()?.accessToken ?? null);
 
   login(email: string, password: string): Observable<StaffUser> {

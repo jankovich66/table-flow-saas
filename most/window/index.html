@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="sr-Latn">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stolovi | Table Flow Most</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/window.js"></script>
+  </head>
+  <body>
+    <main id="app">
+      <header>
+        <div class="title">
+          <h1 id="name">Table Flow Most</h1>
+          <button id="float" type="button" class="quiet" hidden>Drži iznad kase</button>
+        </div>
+        <button id="link" type="button" class="link" aria-expanded="false" aria-controls="settings">
+          <span class="lamp" aria-hidden="true"></span><span id="link-text">Učitavanje…</span>
+        </button>
+      </header>
+      <form id="settings" hidden novalidate>
+        <label for="address">Adresa servera</label>
+        <input id="address" type="url" autocomplete="off" placeholder="https://" />
+        <label for="key">Ključ kase</label>
+        <input id="key" type="password" autocomplete="off" aria-describedby="key-help" />
+        <p id="key-help" class="help">Napravi ga u Table Flow-u: Podešavanja, deo „Kasa”.</p>
+        <p id="settings-error" class="error" role="alert"></p>
+        <div class="actions">
+          <button type="submit" class="primary">Poveži</button>
+          <button id="unlink" type="button" class="quiet" hidden>Prekini vezu</button>
+        </div>
+      </form>
+      <p id="empty" class="empty" hidden></p>
+      <div id="floor"></div>
+      <p id="legend" class="help" hidden>Dodirni sto kad gosti sednu, i ponovo kad odu.</p>
+      <div id="ask" class="sheet" role="alertdialog" aria-labelledby="ask-title" aria-describedby="ask-text" hidden>
+        <h2 id="ask-title"></h2>
+        <p id="ask-text"></p>
+        <div class="actions">
+          <button id="ask-yes" type="button" class="primary"></button>
+          <button id="ask-no" type="button" class="quiet">Nazad</button>
+        </div>
+      </div>
+      <div id="message" class="message" role="status" hidden>
+        <span id="message-text"></span>
+        <button id="undo" type="button" hidden>Vrati</button>
+      </div>
+    </main>
+  </body>
+</html>

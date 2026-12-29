@@ -50,6 +50,7 @@ export class GuestReservationsService {
                   where: { status: OrderStatus.OPEN },
                   select: { id: true },
                 },
+                externalOccupancy: { select: { tableId: true } },
               },
             },
           },
@@ -64,7 +65,7 @@ export class GuestReservationsService {
     const waitingForTable =
       status === ReservationStatus.CONFIRMED &&
       details.startTime <= new Date() &&
-      table.orders.length > 0;
+      (table.orders.length > 0 || table.externalOccupancy !== null);
     return {
       ...details,
       code:

@@ -25,6 +25,9 @@ const venue: VenueSettings = {
   qrCheckInEnabled: false,
   upcomingReservations: 0,
   upcomingOutsideHours: 0,
+  posMode: 'BUILT_IN',
+  externalPosKeyActive: false,
+  externalPosLastSyncAt: null,
 };
 
 describe('Predlozi za vrstu lokala', () => {
@@ -79,7 +82,12 @@ describe('VenueSettingsPage', () => {
 
   beforeEach(() => {
     verify.calls.reset();
-    api = jasmine.createSpyObj<VenueSettingsApi>('VenueSettingsApi', ['get', 'update']);
+    api = jasmine.createSpyObj<VenueSettingsApi>('VenueSettingsApi', [
+      'get',
+      'update',
+      'createPosKey',
+      'revokePosKey',
+    ]);
     api.get.and.returnValue(of(venue));
     TestBed.configureTestingModule({
       providers: [
@@ -134,6 +142,53 @@ describe('VenueSettingsPage', () => {
     expect(root.textContent).toContain('Podešavanja su sačuvana.');
     expect(verify).toHaveBeenCalled();
     expect(page.confirmDiscard()).toBeTrue();
+  });
+
+  it('ključ se pravi tek posle prelaska na svoju kasu', () => {
+    api.update.and.returnValue(of({ ...venue, posMode: 'EXTERNAL' }));
+    api.createPosKey.and.returnValue(of({ key: 'tfk_tajna' }));
+    const { fixture, root, submit, type } = open();
+    const button = (text: string) =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent!.includes(text));
+    root.querySelector<HTMLInputElement>('[value=EXTERNAL]')!.click();
+    fixture.detectChanges();
+    expect(button('Napravi ključ')).toBeUndefined();
+    expect(root.textContent).toContain('Prvo sačuvaj izmene');
+    submit();
+    expect(api.update.calls.mostRecent().args[0].posMode).toBe('EXTERNAL');
+
+    type('restaurant-name', 'Nesačuvano');
+    button('Napravi ključ')!.click();
+    fixture.detectChanges();
+    expect(root.querySelector<HTMLInputElement>('#pos-key')!.value).toBe('tfk_tajna');
+    expect(root.querySelector<HTMLInputElement>('#restaurant-name')!.value).toBe('Nesačuvano');
+    expect(root.textContent).toContain('kasa se još nije javila');
+  });
+
+  it('poništavanje ključa traži potvrdu', () => {
+    const lastSync = new Date().toISOString();
+    api.get.and.returnValue(
+      of({
+        ...venue,
+        posMode: 'EXTERNAL',
+        externalPosKeyActive: true,
+        externalPosLastSyncAt: lastSync,
+      }),
+    );
+    api.revokePosKey.and.returnValue(of(undefined));
+    const { fixture, root } = open();
+    expect(root.textContent).toContain('Kasa je povezana');
+    const press = () => {
+      [...root.querySelectorAll('button')]
+        .find((b) => b.textContent!.includes('Poništi ključ'))!
+        .click();
+      fixture.detectChanges();
+    };
+    press();
+    expect(api.revokePosKey).not.toHaveBeenCalled();
+    press();
+    expect(api.revokePosKey).toHaveBeenCalledTimes(1);
+    expect(root.textContent).toContain('Kasa nije povezana');
   });
 
   it('greška servera ostavlja unete izmene', () => {

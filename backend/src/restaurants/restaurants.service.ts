@@ -1,7 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { OrderStatus } from '../generated/prisma/enums';
+import { OrderStatus, PosMode } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { CHAIN_LOOKAHEAD_MINUTES } from '../realtime/table-status-notifier.service';
+import { isPosFresh } from '../reservations/external-occupancy';
 import { ReservationExpiryService } from '../reservations/reservation-expiry.service';
 import {
   addMinutes,
@@ -64,13 +65,18 @@ export class RestaurantsService {
     slug: string,
     query: AvailabilityQueryDto,
   ): Promise<RestaurantAvailabilityDto> {
-    const restaurant = await this.prisma.restaurant.findUnique({
+    const found = await this.prisma.restaurant.findUnique({
       where: { slug },
-      select: RESTAURANT_FIELDS,
+      select: {
+        ...RESTAURANT_FIELDS,
+        posMode: true,
+        externalPosLastSyncAt: true,
+      },
     });
-    if (!restaurant) {
+    if (!found) {
       throw new NotFoundException('Lokal ne postoji');
     }
+    const { posMode, externalPosLastSyncAt, ...restaurant } = found;
     await this.expiry.expire({ restaurantId: restaurant.id });
 
     const startTime = new Date(query.dateTime);
@@ -119,24 +125,29 @@ export class RestaurantsService {
             where: { status: OrderStatus.OPEN },
             select: { id: true },
           },
+          externalOccupancy: { select: { tableId: true } },
         },
       }),
     ]);
 
     return {
       restaurant,
+      posDelayed:
+        posMode === PosMode.EXTERNAL && !isPosFresh(externalPosLastSyncAt),
       startTime,
       endTime,
       zones,
       fixtures,
-      tables: tables.map(({ reservations, orders, ...table }) => ({
-        ...table,
-        ...computeLiveTableState(
-          reservations,
-          { startTime, endTime },
-          orders.length > 0,
-        ),
-      })),
+      tables: tables.map(
+        ({ reservations, orders, externalOccupancy, ...table }) => ({
+          ...table,
+          ...computeLiveTableState(
+            reservations,
+            { startTime, endTime },
+            orders.length > 0 || externalOccupancy !== null,
+          ),
+        }),
+      ),
     };
   }
 }
