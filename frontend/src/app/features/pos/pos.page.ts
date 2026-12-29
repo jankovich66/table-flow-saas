@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { formatTime } from '../../core/time/slot';
 import { ConnectionBadge } from '../../shared/connection-badge';
+import { GuestCode } from '../../shared/guest-code';
 import { Notice } from '../../shared/notice';
 import { FloorMap } from '../floor-plan/floor-map';
 import { ZoneTabs } from '../floor-plan/zone-tabs';
@@ -19,6 +20,7 @@ import { SplitBill } from './split-bill';
     Checkout,
     ConnectionBadge,
     FloorMap,
+    GuestCode,
     Notice,
     OrderPanel,
     PinPad,
@@ -37,6 +39,7 @@ import { SplitBill } from './split-bill';
         <p class="text-slate-300">
           Operater: <strong class="text-lg text-white">{{ store.operator() }}</strong>
         </p>
+        <app-guest-code [busy]="store.busy()" (searched)="store.findByCode($event)" />
         <button type="button" class="btn-secondary px-4" (click)="store.startSwitching()">
           Promeni radnika (PIN)
         </button>
@@ -70,6 +73,20 @@ import { SplitBill } from './split-bill';
                   >
                     Sto {{ table.tableNumber }}: rezervacija u
                     {{ store.alertTimes().get(table.id) }}!
+                  </button>
+                }
+              </div>
+            }
+            @if (store.unserved().length > 0 && !store.moving()) {
+              <div class="flex flex-wrap gap-2" role="status">
+                @for (guest of store.unserved(); track guest.id) {
+                  <button
+                    type="button"
+                    class="min-h-11 rounded-lg bg-amber-400 px-3 font-bold text-slate-950 hover:bg-amber-300"
+                    (click)="store.showTableOf(guest)"
+                  >
+                    Proveri sto {{ guest.tableNumber }}: gost je tu od
+                    {{ time(guest.checkedInAt!) }}, a nema račun
                   </button>
                 }
               </div>

@@ -1,17 +1,37 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ReactiveFormsModule } from '@angular/forms';
+import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { errorMessage } from '../../core/api/api-error';
 import { VenueSettingsApi } from '../../core/api/venue-settings.api';
 import { AuthStore } from '../../core/auth/auth.store';
 import { VenueSettings } from '../../core/models/api.models';
 import { HasUnsavedChanges } from '../../core/unsaved-changes.guard';
 import { Notice } from '../../shared/notice';
-import { createVenueForm, VenueFields, VenueForm, venueFormError } from '../../shared/venue-fields';
+import { createVenueForm, VenueFields, venueFormError } from '../../shared/venue-fields';
+
+const GRACE_MINUTES = [10, 15, 20, 30];
+
+type SettingsForm = ReturnType<typeof createSettingsForm>;
+
+function createSettingsForm(settings: VenueSettings) {
+  return new FormGroup({
+    venue: createVenueForm(settings),
+    noShowGraceMinutes: new FormControl(settings.noShowGraceMinutes),
+    qrCheckInEnabled: new FormControl(settings.qrCheckInEnabled, { nonNullable: true }),
+  });
+}
 
 @Component({
   selector: 'app-venue-settings-page',
-  imports: [Notice, ReactiveFormsModule, VenueFields],
+  imports: [Notice, ReactiveFormsModule, RouterLink, VenueFields],
   template: `
     <main class="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-8">
       <h1 class="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
@@ -19,9 +39,52 @@ import { createVenueForm, VenueFields, VenueForm, venueFormError } from '../../s
       </h1>
       <p class="mt-1 text-slate-400">Izmene su odmah vidljive gostima i osoblju.</p>
 
-      @if (form(); as venue) {
-        <form [formGroup]="venue" (ngSubmit)="save(venue)" class="mt-8" novalidate>
-          <app-venue-fields [form]="venue" />
+      @if (form(); as settings) {
+        <form [formGroup]="settings" (ngSubmit)="save(settings)" class="mt-8" novalidate>
+          <app-venue-fields [form]="settings.controls.venue" />
+
+          <section aria-labelledby="arrival-title" class="mt-10 border-t border-slate-800 pt-6">
+            <h2 id="arrival-title" class="text-xl font-bold text-white">
+              Dolazak gostiju sa rezervacijom
+            </h2>
+            <div class="mt-4">
+              <label for="grace" class="field-label">Koliko se sto čuva gostu koji kasni</label>
+              <select
+                id="grace"
+                class="field sm:max-w-xs"
+                formControlName="noShowGraceMinutes"
+                aria-describedby="grace-help"
+              >
+                @for (minutes of graceOptions(); track minutes) {
+                  <option [ngValue]="minutes">{{ minutes }} minuta</option>
+                }
+                <option [ngValue]="null">Do kraja termina</option>
+              </select>
+              <p id="grace-help" class="mt-2 text-sm text-slate-400">
+                Kada rok istekne, sto se sam oslobađa. Ako prethodni gosti još nisu platili, rok
+                počinje tek kada odu.
+              </p>
+            </div>
+            <label class="choice mt-5 items-start">
+              <input
+                type="checkbox"
+                class="mt-1 size-4 shrink-0 accent-emerald-400"
+                formControlName="qrCheckInEnabled"
+              />
+              <span>
+                <span class="block font-semibold text-white">Potvrda dolaska preko QR koda</span>
+                <span class="block text-sm text-slate-400">
+                  Gost skenira nalepnicu na stolu i upiše kod rezervacije. Konobar i dalje može da
+                  upiše dolazak.
+                </span>
+              </span>
+            </label>
+            <a
+              routerLink="/admin/qr"
+              class="mt-3 inline-block py-2 font-semibold text-slate-200 underline underline-offset-4 hover:text-white"
+              >Odštampaj QR nalepnice za stolove</a
+            >
+          </section>
 
           @if (warning(); as text) {
             <p class="mt-6 rounded-lg bg-amber-950 px-4 py-3 text-amber-100">{{ text }}</p>
@@ -30,14 +93,14 @@ import { createVenueForm, VenueFields, VenueForm, venueFormError } from '../../s
             <p role="alert" class="mt-6 text-rose-300">{{ message }}</p>
           }
           <div class="mt-6 flex flex-wrap items-center gap-4">
-            <button type="submit" class="btn-primary" [disabled]="saving() || venue.pristine">
+            <button type="submit" class="btn-primary" [disabled]="saving() || settings.pristine">
               {{ saving() ? 'Čuvanje…' : 'Sačuvaj izmene' }}
             </button>
-            @if (venue.dirty && !saving()) {
+            @if (settings.dirty && !saving()) {
               <button type="button" class="btn-secondary" (click)="reset()">Odbaci izmene</button>
             }
             <p role="status" class="font-semibold text-emerald-300">
-              {{ saved() && venue.pristine ? 'Podešavanja su sačuvana.' : '' }}
+              {{ saved() && settings.pristine ? 'Podešavanja su sačuvana.' : '' }}
             </p>
           </div>
         </form>
@@ -66,7 +129,12 @@ export class VenueSettingsPage implements HasUnsavedChanges {
   private readonly destroyRef = inject(DestroyRef);
 
   private settings: VenueSettings | null = null;
-  protected readonly form = signal<VenueForm | null>(null);
+  protected readonly form = signal<SettingsForm | null>(null);
+  /** I ranije sačuvan rok koji nije među ponuđenim. */
+  protected readonly graceOptions = computed(() => {
+    const saved = this.form()?.controls.noShowGraceMinutes.defaultValue;
+    return [...new Set([...GRACE_MINUTES, ...(saved ? [saved] : [])])].sort((a, b) => a - b);
+  });
   protected readonly saving = signal(false);
   protected readonly saved = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -98,13 +166,14 @@ export class VenueSettingsPage implements HasUnsavedChanges {
     if (this.settings) this.show(this.settings);
   }
 
-  protected save(form: VenueForm): void {
+  protected save(form: SettingsForm): void {
     if (this.saving()) return;
     if (form.invalid) {
-      this.error.set(venueFormError(form));
+      this.error.set(venueFormError(form.controls.venue));
       return;
     }
-    const { description, lastSeatingTime, imageUrl, ...rest } = form.getRawValue();
+    const { venue, ...arrival } = form.getRawValue();
+    const { description, lastSeatingTime, imageUrl, ...rest } = venue;
     this.saving.set(true);
     this.saved.set(false);
     this.error.set(null);
@@ -113,6 +182,7 @@ export class VenueSettingsPage implements HasUnsavedChanges {
     this.api
       .update({
         ...rest,
+        ...arrival,
         description: description.trim() || null,
         lastSeatingTime: lastSeatingTime || null,
         imageUrl: imageUrl.trim() || null,
@@ -139,7 +209,7 @@ export class VenueSettingsPage implements HasUnsavedChanges {
 
   private show(settings: VenueSettings): void {
     this.settings = settings;
-    this.form.set(createVenueForm(settings));
+    this.form.set(createSettingsForm(settings));
     this.warning.set(upcomingWarning(settings));
   }
 }

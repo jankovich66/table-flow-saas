@@ -12,7 +12,7 @@ import {
 } from '../../core/models/api.models';
 import { RealtimeService } from '../../core/realtime/realtime.service';
 import { ClockService } from '../../core/time/clock.service';
-import { extensionBlockedBy, followingFor, splitByRelevance } from './reservation-view';
+import { extensionBlockedBy, followingFor, splitByRelevance, statusText } from './reservation-view';
 import { StaffStore } from './staff.store';
 
 const NOW = Date.parse('2027-01-15T18:00:00Z');
@@ -55,6 +55,8 @@ function reservation(
     guestPhone: null,
     status,
     expiresAt: null,
+    checkedInAt: null,
+    checkInMethod: null,
   };
 }
 
@@ -100,6 +102,7 @@ describe('StaffStore', () => {
       'walkIn',
       'setStatus',
       'extend',
+      'findByCode',
     ]);
     api.listForDay.and.returnValue(of(list));
     TestBed.configureTestingModule({
@@ -131,6 +134,39 @@ describe('StaffStore', () => {
     store.selectReservation(list[4]);
     expect(store.selectedReservation()?.id).toBe('basta');
     expect(store.activeZoneId()).toBe('basta');
+  });
+
+  it('kod gosta otvara rezervaciju, ali ne upisuje dolazak', () => {
+    const late = reservation('zakasnio', 10, '17:30', '19:30', 'NO_SHOW');
+    api.findByCode.and.returnValue(of(late));
+    store.findByCode('4958');
+    expect(store.selectedReservation()).toBe(late);
+    expect(store.activeZoneId()).toBe('basta');
+    expect(api.setStatus).not.toHaveBeenCalled();
+  });
+
+  it('kod za drugi dan samo javlja termin, a nepoznat prikazuje grešku', () => {
+    const tomorrow = {
+      ...list[3],
+      startTime: '2027-01-16T19:00:00.000Z',
+      endTime: '2027-01-16T21:00:00.000Z',
+    };
+    api.findByCode.and.returnValue(of(tomorrow));
+    store.findByCode('4958');
+    expect(store.selectedTable()).toBeNull();
+    expect(store.message()).toContain('16. januar');
+    api.findByCode.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 404, error: { message: 'Nema je' } })),
+    );
+    store.findByCode('4958');
+    expect(store.codeError()).toBe('Nema je');
+    expect(store.busy()).toBeFalse();
+  });
+
+  it('status kaže kada je gost sam potvrdio dolazak', () => {
+    const seated = reservation('qr', 1, '17:30', '19:30', 'SEATED');
+    expect(statusText(seated)).toBe('Gost je za stolom');
+    expect(statusText({ ...seated, checkInMethod: 'QR' })).toContain('QR');
   });
 
   it('walk-in šalje svoj restoran, zatvara panel i osvežava', () => {

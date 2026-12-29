@@ -32,6 +32,7 @@ import {
 } from './dto/create-reservation.dto';
 import { ExtendReservationDto } from './dto/extend-reservation.dto';
 import { ReassignTableDto } from './dto/reassign-table.dto';
+import { ReservationCodeDto } from './dto/reservation-code.dto';
 import { ConfirmedReservationDto, ReservationDto } from './dto/reservation.dto';
 import {
   ListReservationsQueryDto,
@@ -83,6 +84,21 @@ export class ReservationsController {
     @CurrentStaff() staff: StaffUserDto,
   ): Promise<ReservationDto> {
     return this.reservations.walkIn(dto, staff.restaurant.id);
+  }
+
+  @Post('find-by-code')
+  @HttpCode(200)
+  @UseGuards(StaffGuard)
+  @ApiBearerAuth()
+  @ApiUnauthorizedResponse({ description: 'Potrebna je prijava' })
+  @ApiOperation({ summary: 'Rezervacija po kodu koji je gost rekao' })
+  @ApiOkResponse({ type: StaffReservationDto })
+  @ApiNotFoundResponse({ description: 'Lokal nema rezervaciju sa tim kodom' })
+  findByCode(
+    @Body() { code }: ReservationCodeDto,
+    @CurrentStaff() staff: StaffUserDto,
+  ): Promise<StaffReservationDto> {
+    return this.reservations.findByCode(staff.restaurant.id, code);
   }
 
   @Post(':id/confirm')

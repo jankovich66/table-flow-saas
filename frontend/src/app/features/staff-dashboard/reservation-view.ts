@@ -14,6 +14,13 @@ export const STATUS_LABEL: Record<ReservationStatus, string> = {
   NO_SHOW: 'Nije se pojavio',
 };
 
+/** Status za prikaz; vidi se i kada je gost sam potvrdio dolazak. */
+export function statusText({ status, checkInMethod }: StaffReservation): string {
+  return status === 'SEATED' && checkInMethod === 'QR'
+    ? `${STATUS_LABEL.SEATED}, potvrđeno preko QR-a`
+    : STATUS_LABEL[status];
+}
+
 export function isOpen(reservation: StaffReservation): boolean {
   const { status } = reservation;
   return status === 'HELD' || status === 'CONFIRMED' || isSeated(reservation);

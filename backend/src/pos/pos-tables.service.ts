@@ -10,6 +10,7 @@ import { ReservationStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { TableStatusChangeReason } from '../realtime/table-status-changed.event';
 import { TableStatusNotifier } from '../realtime/table-status-notifier.service';
+import { restartArrivalWindow } from '../reservations/arrival-window';
 import { LockedTable, lockTables } from '../reservations/lock-tables';
 import { checkOpeningHours, closingAfter } from '../reservations/opening-hours';
 import { isOverlapError } from '../reservations/overlap-error';
@@ -131,6 +132,7 @@ export class PosTablesService {
           data: { tableId },
           select: ORDER_FIELDS,
         });
+        await restartArrivalWindow(tx, current.tableId);
         return { order, from, to, expired };
       })
       .catch((error: unknown) => {

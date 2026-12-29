@@ -43,7 +43,8 @@ const ALLOWED_TRANSITIONS: Record<ReservationStatus, ReservationStatus[]> = {
   WALK_IN: [ReservationStatus.COMPLETED, ReservationStatus.CANCELLED],
   CANCELLED: [],
   COMPLETED: [],
-  NO_SHOW: [],
+  // Gost je ipak stigao, a njegov termin još traje.
+  NO_SHOW: [ReservationStatus.SEATED],
 };
 
 export function canTransition(

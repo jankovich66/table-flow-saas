@@ -27,9 +27,16 @@ export interface Restaurant {
   bookingMode: BookingMode;
 }
 
-export type UpdateVenueRequest = Partial<Omit<Restaurant, 'id' | 'slug'>>;
+/** Pravila dolaska gosta; javni podaci o lokalu ih ne sadrže. */
+export interface ArrivalSettings {
+  /** Koliko minuta se sto čuva gostu koji kasni; null isključuje No-Show. */
+  noShowGraceMinutes: number | null;
+  qrCheckInEnabled: boolean;
+}
 
-export interface VenueSettings extends Restaurant {
+export type UpdateVenueRequest = Partial<Omit<Restaurant, 'id' | 'slug'> & ArrivalSettings>;
+
+export interface VenueSettings extends Restaurant, ArrivalSettings {
   /** Potvrđene rezervacije koje tek predstoje. */
   upcomingReservations: number;
   upcomingOutsideHours: number;
@@ -81,6 +88,10 @@ export interface Reservation {
 export interface ConfirmedReservation extends Reservation {
   /** Tajni deo linka za gosta. */
   manageToken: string;
+  /** Četiri cifre koje gost kaže konobaru. */
+  code: string;
+  /** Do kada se sto čuva; null kada lokal ne oslobađa stolove sam. */
+  arrivalDeadline: string | null;
 }
 
 /** Rezervacija onako kako je vidi gost preko svog linka. */
@@ -98,6 +109,35 @@ export interface ManagedReservation {
   status: ReservationStatus;
   canCancel: boolean;
   cancelUntil: string;
+  /** Samo dok je rezervacija potvrđena ili u toku. */
+  code: string | null;
+  arrivalDeadline: string | null;
+  /** Termin je počeo, a prethodni gosti još nisu platili. */
+  waitingForTable: boolean;
+}
+
+/** Sto čiju je QR nalepnicu gost skenirao. */
+export interface ScannedTable {
+  restaurantName: string;
+  restaurantSlug: string;
+  zoneName: string;
+  tableNumber: number;
+  enabled: boolean;
+}
+
+export interface TableCheckIn {
+  restaurantName: string;
+  tableNumber: number;
+  startTime: string;
+  endTime: string;
+  guestCount: number;
+}
+
+export interface TableQr {
+  tableId: string;
+  tableNumber: number;
+  zoneName: string;
+  qrToken: string;
 }
 
 export interface HoldRequest {
@@ -161,6 +201,9 @@ export interface LoginResponse {
 
 export interface StaffReservation extends Reservation {
   tableNumber: number;
+  checkedInAt: string | null;
+  /** QR: gost je sam potvrdio dolazak za stolom. */
+  checkInMethod: 'STAFF' | 'QR' | null;
 }
 
 export interface WalkInRequest {

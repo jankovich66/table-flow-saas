@@ -8,19 +8,23 @@ import {
 } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { RESTAURANT_TIME_ZONE, toLocal } from '../common/local-time';
+import { isUniqueViolation } from '../common/prisma-errors';
 import type { Prisma, Reservation } from '../generated/prisma/client';
 import {
   BookingMode,
+  CheckInMethod,
   OrderStatus,
   ReservationStatus,
 } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { TableStatusNotifier } from '../realtime/table-status-notifier.service';
+import { arrivalDeadlineOf, newArrivalDeadline } from './arrival-window';
 import {
   ConfirmReservationDto,
   HoldReservationDto,
   WalkInReservationDto,
 } from './dto/create-reservation.dto';
+import { ConfirmedReservationDto } from './dto/reservation.dto';
 import { StaffReservationDto } from './dto/staff-reservation.dto';
 import { TargetStatus } from './dto/update-reservation-status.dto';
 import {
@@ -30,6 +34,7 @@ import {
   OpeningHours,
 } from './opening-hours';
 import { lockTables } from './lock-tables';
+import { newReservationCode } from './reservation-code';
 import { isOverlapError } from './overlap-error';
 import { ReservationExpiryService } from './reservation-expiry.service';
 import {
@@ -56,6 +61,9 @@ interface NewReservation {
   guestName?: string;
   guestPhone?: string;
 }
+
+/** Kod lokala je zauzet retko, pa je i drugi pokušaj izuzetak. */
+const CODE_ATTEMPTS = 10;
 
 export const HOURS_FIELDS = {
   openingTime: true,
@@ -113,14 +121,16 @@ export class ReservationsService {
   async confirm(
     id: string,
     dto: ConfirmReservationDto,
-  ): Promise<Reservation & { manageToken: string }> {
+  ): Promise<ConfirmedReservationDto> {
     const { tableId } = await this.findOrThrow(id);
     const { capacity, restaurant } =
       await this.prisma.restaurantTable.findUniqueOrThrow({
         where: { id: tableId },
         select: {
           capacity: true,
-          restaurant: { select: { bookingMode: true } },
+          restaurant: {
+            select: { bookingMode: true, noShowGraceMinutes: true },
+          },
         },
       });
     if (restaurant.bookingMode === BookingMode.LIVE_ONLY) {
@@ -131,25 +141,37 @@ export class ReservationsService {
     }
 
     const manageToken = randomBytes(32).toString('base64url');
-    // Uslov je u samom UPDATE-u, da potvrda i istek ne uspeju istovremeno.
-    const [confirmed] = await this.prisma.reservation.updateManyAndReturn({
-      where: {
-        id,
-        status: ReservationStatus.HELD,
-        expiresAt: { gt: new Date() },
-      },
-      data: {
-        guestName: dto.guestName,
-        guestPhone: dto.guestPhone,
-        guestCount: dto.guestCount,
-        status: ReservationStatus.CONFIRMED,
-        expiresAt: null,
-        manageToken,
-      },
+    const { confirmed, code } = await withFreeCode(async (code) => {
+      // Uslov je u samom UPDATE-u, da potvrda i istek ne uspeju istovremeno.
+      const [confirmed] = await this.prisma.reservation.updateManyAndReturn({
+        where: {
+          id,
+          status: ReservationStatus.HELD,
+          expiresAt: { gt: new Date() },
+        },
+        data: {
+          guestName: dto.guestName,
+          guestPhone: dto.guestPhone,
+          guestCount: dto.guestCount,
+          status: ReservationStatus.CONFIRMED,
+          expiresAt: null,
+          manageToken,
+          code,
+        },
+      });
+      return { confirmed, code };
     });
     if (confirmed) {
       await this.notifier.notify(confirmed, 'CONFIRM');
-      return { ...confirmed, manageToken };
+      return {
+        ...confirmed,
+        manageToken,
+        code,
+        arrivalDeadline: arrivalDeadlineOf(
+          confirmed,
+          restaurant.noShowGraceMinutes,
+        ),
+      };
     }
 
     await this.expiry.expire({ id });
@@ -190,6 +212,49 @@ export class ReservationsService {
     }));
   }
 
+  async findByCode(
+    restaurantId: string,
+    code: string,
+  ): Promise<StaffReservationDto> {
+    const found = await this.lookUpCode(restaurantId, code);
+    if (!found) {
+      throw new NotFoundException(
+        'Nema rezervacije sa ovim kodom. Proveri cifre ili je potraži po imenu.',
+      );
+    }
+    const { table, ...reservation } = found;
+    return { ...reservation, tableNumber: table.tableNumber };
+  }
+
+  /** Gost koji je zakasnio nalazi se po kodu dok njegov termin još traje. */
+  async lookUpCode(
+    restaurantId: string,
+    code: string,
+  ): Promise<(Reservation & { table: { tableNumber: number } }) | null> {
+    const include = { table: { select: { tableNumber: true } } } as const;
+    const active = await this.prisma.reservation.findFirst({
+      where: {
+        restaurantId,
+        code,
+        status: { in: [ReservationStatus.CONFIRMED, ReservationStatus.SEATED] },
+      },
+      include,
+    });
+    return (
+      active ??
+      this.prisma.reservation.findFirst({
+        where: {
+          restaurantId,
+          code,
+          status: ReservationStatus.NO_SHOW,
+          endTime: { gt: new Date() },
+        },
+        include,
+        orderBy: { startTime: 'desc' },
+      })
+    );
+  }
+
   /** Javno za goste, zato nikad ne dira potvrđene rezervacije. */
   async release(id: string): Promise<Reservation> {
     const [released] = await this.prisma.reservation.updateManyAndReturn({
@@ -220,7 +285,7 @@ export class ReservationsService {
     }
 
     if (status === ReservationStatus.SEATED) {
-      return this.checkIn(current);
+      return this.checkIn(current, CheckInMethod.STAFF);
     }
     if (
       status === ReservationStatus.NO_SHOW &&
@@ -255,8 +320,15 @@ export class ReservationsService {
     return updated;
   }
 
-  /** Raniji dolazak pomera početak na sada, da sto odmah bude zauzet. */
-  private async checkIn({ id, tableId }: Reservation): Promise<Reservation> {
+  /**
+   * Raniji dolazak pomera početak na sada, da sto odmah bude zauzet. Isto važi
+   * za gosta koji je stigao posle roka, jer je sto dotle bio slobodan.
+   */
+  async checkIn(
+    { id, tableId, status }: Reservation,
+    method: CheckInMethod,
+  ): Promise<Reservation> {
+    const late = status === ReservationStatus.NO_SHOW;
     const { reservation, expired } = await this.changeTimes(
       tableId,
       async (tx) => {
@@ -264,7 +336,8 @@ export class ReservationsService {
           where: { id },
         });
         if (
-          current.status !== ReservationStatus.CONFIRMED ||
+          current.status !== status ||
+          !canTransition(status, ReservationStatus.SEATED) ||
           current.tableId !== tableId
         ) {
           throw changedMeanwhile();
@@ -281,6 +354,19 @@ export class ReservationsService {
         if (await findOpenOrder(tx, tableId)) {
           throw new ConflictException(
             'Prethodni gost ima otvoren račun. Naplati ga ili prebaci na drugi sto.',
+          );
+        }
+        if (
+          late &&
+          (await findConflict(tx, {
+            id,
+            tableId,
+            startTime: now,
+            endTime: current.endTime,
+          }))
+        ) {
+          throw new ConflictException(
+            'Sto je u međuvremenu dat drugom gostu. Izaberi drugi slobodan sto.',
           );
         }
         const early = now < current.startTime;
@@ -301,7 +387,11 @@ export class ReservationsService {
           where: { id },
           data: {
             status: ReservationStatus.SEATED,
-            ...(early && { startTime: now }),
+            checkedInAt: now,
+            checkInMethod: method,
+            ...((early || late) && { startTime: now }),
+            // Kod je možda već dobio neko drugi, a gostu više ne treba.
+            ...(late && { code: null }),
           },
         });
       },
@@ -419,9 +509,19 @@ export class ReservationsService {
         ) {
           throw overlapException();
         }
+        const { noShowGraceMinutes } = await tx.restaurant.findUniqueOrThrow({
+          where: { id: staffRestaurantId },
+          select: { noShowGraceMinutes: true },
+        });
         const reservation = await tx.reservation.update({
           where: { id },
-          data: { tableId },
+          data: {
+            tableId,
+            // Gost tek treba da sazna za nov sto, pa rok teče ispočetka.
+            ...(current.startTime <= now && {
+              arrivalDeadline: newArrivalDeadline(now, noShowGraceMinutes),
+            }),
+          },
         });
         return { reservation, expired };
       })
@@ -546,6 +646,21 @@ export class ReservationsService {
       throw new NotFoundException('Rezervacija ne postoji');
     }
     return reservation;
+  }
+}
+
+/** Ponavlja upis sa novim kodom ako je izvučeni već u upotrebi u lokalu. */
+async function withFreeCode<T>(
+  write: (code: string) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await write(newReservationCode());
+    } catch (error) {
+      if (!isUniqueViolation(error) || attempt === CODE_ATTEMPTS) {
+        throw error;
+      }
+    }
   }
 }
 

@@ -41,4 +41,24 @@ export class ManagedReservationDto {
 
   @ApiProperty({ description: 'Poslednji trenutak za otkazivanje' })
   cancelUntil!: Date;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    example: '4958',
+    description: 'Samo dok je rezervacija potvrđena ili u toku',
+  })
+  code!: string | null;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: 'Do kada se sto čuva gostu koji kasni',
+  })
+  arrivalDeadline!: Date | null;
+
+  @ApiProperty({
+    description: 'Termin je počeo, a prethodni gosti još nisu platili',
+  })
+  waitingForTable!: boolean;
 }

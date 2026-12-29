@@ -3,10 +3,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ReservationStatus } from '../generated/prisma/enums';
+import { OrderStatus, ReservationStatus } from '../generated/prisma/enums';
 import { PrismaService } from '../prisma/prisma.service';
 import { TableStatusNotifier } from '../realtime/table-status-notifier.service';
 import { ManagedReservationDto } from './dto/managed-reservation.dto';
+import { arrivalDeadlineOf } from './arrival-window';
 import { addMinutes, GUEST_CANCEL_MINUTES } from './reservation-rules';
 import { changedMeanwhile } from './reservations.service';
 
@@ -30,11 +31,26 @@ export class GuestReservationsService {
             guestCount: true,
             guestName: true,
             status: true,
+            code: true,
+            arrivalDeadline: true,
             restaurant: {
-              select: { name: true, slug: true, address: true, city: true },
+              select: {
+                name: true,
+                slug: true,
+                address: true,
+                city: true,
+                noShowGraceMinutes: true,
+              },
             },
             table: {
-              select: { tableNumber: true, zone: { select: { name: true } } },
+              select: {
+                tableNumber: true,
+                zone: { select: { name: true } },
+                orders: {
+                  where: { status: OrderStatus.OPEN },
+                  select: { id: true },
+                },
+              },
             },
           },
         })
@@ -44,8 +60,24 @@ export class GuestReservationsService {
     }
     const { restaurant, table, ...details } = reservation;
     const cancelUntil = addMinutes(details.startTime, -GUEST_CANCEL_MINUTES);
+    const { status, code } = details;
+    const waitingForTable =
+      status === ReservationStatus.CONFIRMED &&
+      details.startTime <= new Date() &&
+      table.orders.length > 0;
     return {
       ...details,
+      code:
+        status === ReservationStatus.CONFIRMED ||
+        status === ReservationStatus.SEATED
+          ? code
+          : null,
+      // Dok su prethodni gosti za stolom, rok ne teče.
+      arrivalDeadline:
+        code === null || waitingForTable
+          ? null
+          : arrivalDeadlineOf(details, restaurant.noShowGraceMinutes),
+      waitingForTable,
       restaurantName: restaurant.name,
       restaurantSlug: restaurant.slug,
       address: restaurant.address,
@@ -53,8 +85,7 @@ export class GuestReservationsService {
       zoneName: table.zone.name,
       tableNumber: table.tableNumber,
       canCancel:
-        details.status === ReservationStatus.CONFIRMED &&
-        cancelUntil >= new Date(),
+        status === ReservationStatus.CONFIRMED && cancelUntil >= new Date(),
       cancelUntil,
     };
   }

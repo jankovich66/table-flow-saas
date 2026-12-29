@@ -44,6 +44,12 @@ enum ReservationStatus {
   NO_SHOW
 }
 
+/// Ko je upisao dolazak gosta sa rezervacijom
+enum CheckInMethod {
+  STAFF
+  QR
+}
+
 enum FixtureType {
   BAR
   ENTRANCE
@@ -90,6 +96,10 @@ model Restaurant {
   imageUrl                          String?
   venueType                         VenueType         @default(RESTAURANT)
   bookingMode                       BookingMode       @default(RESERVATIONS_AND_LIVE)
+  /// Koliko se sto čuva gostu koji kasni; null isključuje automatski No-Show
+  noShowGraceMinutes                Int?              @default(15)
+  /// Gost sam potvrđuje dolazak skeniranjem QR koda na stolu
+  qrCheckInEnabled                  Boolean           @default(false)
   users                             User[]
   zones                             FloorZone[]
   tables                            RestaurantTable[]
@@ -155,6 +165,9 @@ model RestaurantTable {
 
   orders TableOrder[]
 
+  /// Tajni deo adrese na QR nalepnici; nov token poništava staru nalepnicu
+  qrToken String @unique @default(dbgenerated("replace((gen_random_uuid())::text, '-'::text, ''::text)")) @db.VarChar(32)
+
   /// Arhiviran sto se ne prikazuje, ali čuva istoriju rezervacija
   archivedAt DateTime? @db.Timestamptz(3)
 
@@ -167,30 +180,38 @@ model RestaurantTable {
 /// Migracija dodatno sadrži CHECK i EXCLUDE ograničenja (reservation_time_valid,
 /// reservation_no_overlap) koja Prisma šema ne ume da izrazi.
 model Reservation {
-  id           String            @id @default(uuid()) @db.Uuid
-  restaurantId String            @db.Uuid
-  restaurant   Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  tableId      String            @db.Uuid
-  table        RestaurantTable   @relation(fields: [tableId], references: [id], onDelete: Restrict)
-  startTime    DateTime          @db.Timestamptz(3)
-  endTime      DateTime          @db.Timestamptz(3)
-  guestCount   Int
+  id              String            @id @default(uuid()) @db.Uuid
+  restaurantId    String            @db.Uuid
+  restaurant      Restaurant        @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  tableId         String            @db.Uuid
+  table           RestaurantTable   @relation(fields: [tableId], references: [id], onDelete: Restrict)
+  startTime       DateTime          @db.Timestamptz(3)
+  endTime         DateTime          @db.Timestamptz(3)
+  guestCount      Int
   /// Prazno dok je HELD; ime stiže tek pri potvrdi
-  guestName    String?
+  guestName       String?
   /// Walk-in gost ne mora da ostavi broj
-  guestPhone   String?
-  status       ReservationStatus @default(HELD)
+  guestPhone      String?
+  status          ReservationStatus @default(HELD)
   /// Gost bez rezervacije; ostaje i kada status postane COMPLETED
-  isWalkIn     Boolean           @default(false)
+  isWalkIn        Boolean           @default(false)
   /// Samo za HELD
-  expiresAt    DateTime?         @db.Timestamptz(3)
+  expiresAt       DateTime?         @db.Timestamptz(3)
   /// Tajni deo linka kojim gost otkazuje; nastaje pri potvrdi
-  manageToken  String?           @unique
-  createdAt    DateTime          @default(now()) @db.Timestamptz(3)
-  updatedAt    DateTime          @updatedAt @db.Timestamptz(3)
+  manageToken     String?           @unique
+  /// Četiri cifre koje gost kaže konobaru; nastaju pri potvrdi
+  code            String?           @db.VarChar(4)
+  /// Rok za dolazak kada nije početak plus noShowGraceMinutes, npr. zbog prethodnih gostiju
+  arrivalDeadline DateTime?         @db.Timestamptz(3)
+  checkedInAt     DateTime?         @db.Timestamptz(3)
+  checkInMethod   CheckInMethod?
+  createdAt       DateTime          @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @db.Timestamptz(3)
 
   orders TableOrder[]
 
+  /// Dva gosta koja lokal tek čeka ili već sede nemaju isti kod
+  @@unique([restaurantId, code], where: raw("(status = ANY (ARRAY['CONFIRMED'::\"ReservationStatus\", 'SEATED'::\"ReservationStatus\"]))"), map: "reservation_active_code")
   @@index([tableId, startTime, endTime])
   @@index([restaurantId, startTime])
   @@index([status, expiresAt])

@@ -17,7 +17,7 @@ import { AdminGuard, StaffGuard } from './staff.guard';
         verifyOptions: { algorithms: ['HS256'] },
       }),
     }),
-    // Važi samo gde je postavljen ThrottlerGuard: prijava, registracija i link za gosta.
+    // Važi samo gde je postavljen ThrottlerGuard: prijava, registracija, link za gosta i QR na stolu.
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 10 }],
       errorMessage: 'Previše pokušaja. Sačekaj malo i pokušaj ponovo.',

@@ -31,16 +31,18 @@ import {
 } from '../../core/models/api.models';
 import { RealtimeService } from '../../core/realtime/realtime.service';
 import { ClockService } from '../../core/time/clock.service';
-import { formatTime } from '../../core/time/slot';
+import { formatLongDate, formatTime, toSelection } from '../../core/time/slot';
 import {
   ALERT_MINUTES,
   discounted,
+  EARLY_MINUTES,
   GUARD_MINUTES,
   minutesUntil,
   nextReservation,
   people,
   shortName,
   suggestTable,
+  UNSERVED_MINUTES,
 } from './pos-view';
 
 const REFRESH_MS = 60_000;
@@ -132,17 +134,50 @@ export class PosStore {
   readonly order = computed(
     () => this.state()?.orders.find(({ tableId }) => tableId === this.selectedTableId()) ?? null,
   );
+  /** Rezervacija nađena po kodu, dok konobar ne izabere nešto drugo. */
+  private readonly found = signal<StaffReservation | null>(null);
   /** Rezervacija koja čeka gosta za izabranim stolom. */
   readonly waiting = computed(() => {
     const table = this.selectedTable();
     // Za stolom je još prethodni gost; o rezervaciji tada govori upozorenje.
     if (!table || table.status === 'OCCUPIED') return null;
+    const found = this.found();
+    if (found?.tableId === table.id && found.status !== 'SEATED') return found;
     return (
       this.state()?.reservations.find(
         ({ tableId, status }) => tableId === table.id && status === 'CONFIRMED',
       ) ?? null
     );
   });
+  /** Od kada može da se upiše dolazak gosta koji je poranio; null ako već može. */
+  readonly tooEarlyUntil = computed(() => {
+    const waiting = this.waiting();
+    if (!waiting || minutesUntil(waiting.startTime, this.clock.now()) <= EARLY_MINUTES) return null;
+    return new Date(Date.parse(waiting.startTime) - EARLY_MINUTES * 60_000).toISOString();
+  });
+  /** Gost koji sedi za izabranim stolom i sam je potvrdio dolazak. */
+  readonly arrivedByQr = computed(
+    () =>
+      this.state()?.reservations.find(
+        ({ tableId, status, checkInMethod }) =>
+          tableId === this.selectedTableId() && status === 'SEATED' && checkInMethod === 'QR',
+      ) ?? null,
+  );
+  /** Gosti koji su preko QR-a javili da su stigli, a niko im nije otvorio račun. */
+  readonly unserved = computed<StaffReservation[]>(
+    () => {
+      const now = this.clock.now();
+      return (this.state()?.reservations ?? []).filter(
+        ({ tableId, status, checkInMethod, checkedInAt }) =>
+          status === 'SEATED' &&
+          checkInMethod === 'QR' &&
+          !!checkedInAt &&
+          minutesUntil(checkedInAt, now) <= -UNSERVED_MINUTES &&
+          !this.hasOrder(tableId),
+      );
+    },
+    { equal: (a, b) => a.length === b.length && a.every((guest, i) => guest === b[i]) },
+  );
   /** Zauzeti stolovi na koje uskoro dolazi drugi gost, po ID-ju stola. */
   readonly alerts = computed<ReadonlyMap<string, StaffReservation>>(
     () => {
@@ -206,6 +241,7 @@ export class PosStore {
         if (!state) return;
         this.state.set(state);
         this.checkMoving(state);
+        this.checkFound(state);
       });
 
     this.slot$
@@ -249,6 +285,7 @@ export class PosStore {
   /** Slobodan sto i sto sa gostom bez računa odmah dobijaju račun. */
   pickTable(table: TableAvailability): void {
     this.clearNotices();
+    this.found.set(null);
     if (this.transferring()) {
       this.transferTo(table);
       return;
@@ -276,7 +313,35 @@ export class PosStore {
   /** Sto sa upozorenjem iz druge zone. */
   showTable(table: TableAvailability): void {
     this.clearNotices();
+    this.found.set(null);
     this.selectTable(table);
+  }
+
+  showTableOf({ tableId }: StaffReservation): void {
+    const table = this.state()?.tables.find(({ id }) => id === tableId);
+    if (table) this.showTable(table);
+  }
+
+  /** Prikazuje rezervaciju po kodu; dolazak se upisuje tek dugmetom uz nju. */
+  findByCode(code: string): void {
+    this.clearNotices();
+    this.cancelModes();
+    this.run(
+      () => this.reservationsApi.findByCode(code),
+      (found) => {
+        this.showTableOf(found);
+        this.found.set(found);
+        this.message.set(this.describe(found));
+      },
+    );
+  }
+
+  private describe({ status, startTime, tableNumber, tableId, guestName }: StaffReservation) {
+    if (status === 'SEATED') return `${guestName ?? 'Gost'} je već za stolom ${tableNumber}.`;
+    const isToday = toSelection(startTime).date === toSelection(new Date(this.clock.now())).date;
+    const day = isToday ? '' : `${formatLongDate(startTime)} `;
+    const summary = `${guestName ?? 'Gost'}: sto ${tableNumber}, ${day}u ${formatTime(startTime)}.`;
+    return this.hasOrder(tableId) ? `${summary} Prethodni gost još ima otvoren račun.` : summary;
   }
 
   acceptGuard(): void {
@@ -300,8 +365,10 @@ export class PosStore {
   /** Gost sa rezervacijom je stigao: upisuje dolazak, pa otvara račun. */
   seatGuest({ id, tableId }: StaffReservation): void {
     this.clearNotices();
-    this.runOrder(() =>
-      this.reservationsApi.setStatus(id, 'SEATED').pipe(switchMap(() => this.api.open(tableId))),
+    this.runOrder(
+      () =>
+        this.reservationsApi.setStatus(id, 'SEATED').pipe(switchMap(() => this.api.open(tableId))),
+      () => this.found.set(null),
     );
   }
 
@@ -576,6 +643,21 @@ export class PosStore {
     }
     this.stopMoving();
     this.error.set('Rezervacija je u međuvremenu promenjena.');
+  }
+
+  /** Sto je u međuvremenu oslobođen, ili je rezervacija otkazana ili premeštena. */
+  private checkFound({ reservations }: PosState): void {
+    const found = this.found();
+    if (
+      found?.status === 'CONFIRMED' &&
+      minutesUntil(found.startTime, this.clock.now()) < EARLY_MINUTES &&
+      !reservations.some(
+        ({ id, tableId, status }) =>
+          id === found.id && tableId === found.tableId && status === 'CONFIRMED',
+      )
+    ) {
+      this.found.set(null);
+    }
   }
 
   private selectTable(table: TableAvailability): void {

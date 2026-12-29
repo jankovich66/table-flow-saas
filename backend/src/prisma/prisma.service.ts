@@ -16,7 +16,11 @@ export class PrismaService
     super({
       adapter: new PrismaPg({ connectionString }),
       // Tajne se čitaju samo izričito, da ne dospeju u odgovor servera.
-      omit: { reservation: { manageToken: true }, user: { posPinHash: true } },
+      omit: {
+        reservation: { manageToken: true, code: true },
+        restaurantTable: { qrToken: true },
+        user: { posPinHash: true },
+      },
     });
   }
 

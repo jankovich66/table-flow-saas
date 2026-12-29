@@ -7,14 +7,21 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { catchError, EMPTY, exhaustMap, interval } from 'rxjs';
 import { Meta } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { errorMessage, errorStatus } from '../../core/api/api-error';
 import { ReservationsApi } from '../../core/api/reservations.api';
 import { ManagedReservation, ReservationStatus } from '../../core/models/api.models';
+import { forgetCode, rememberCode } from '../../core/saved-codes';
 import { ClockService } from '../../core/time/clock.service';
 import { formatLongDate, formatTime } from '../../core/time/slot';
+import { ArrivalPass } from '../../shared/arrival-pass';
+import { CalendarEntry } from '../../shared/calendar-file';
 import { Notice } from '../../shared/notice';
+
+/** Osoblje menja rezervaciju i dok gost gleda stranicu. */
+const REFRESH_MS = 30_000;
 
 const STATUS: Record<ReservationStatus, { label: string; tone: string }> = {
   HELD: { label: 'Čeka potvrdu', tone: 'bg-amber-400 text-slate-950' },
@@ -29,7 +36,7 @@ const STATUS: Record<ReservationStatus, { label: string; tone: string }> = {
 /** Gost bez naloga gleda i otkazuje rezervaciju preko svog linka. */
 @Component({
   selector: 'app-manage-reservation-page',
-  imports: [Notice, RouterLink],
+  imports: [ArrivalPass, Notice, RouterLink],
   template: `
     <main class="mx-auto max-w-lg px-4 py-8 sm:px-6 sm:py-12">
       <h1 class="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
@@ -63,6 +70,14 @@ const STATUS: Record<ReservationStatus, { label: string; tone: string }> = {
           <p class="text-4xl font-extrabold text-white tabular-nums">
             {{ time(r.startTime) }}–{{ time(r.endTime) }}
           </p>
+          @if (pass(); as entry) {
+            <app-arrival-pass
+              class="mt-6"
+              [entry]="entry"
+              [arrivalDeadline]="r.arrivalDeadline"
+              [waitingForTable]="r.waitingForTable"
+            />
+          }
           <dl class="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2">
             <dt class="text-slate-400">Sto</dt>
             <dd class="text-white">{{ r.tableNumber }} ({{ r.zoneName }})</dd>
@@ -116,6 +131,15 @@ const STATUS: Record<ReservationStatus, { label: string; tone: string }> = {
               Rok za otkazivanje preko linka je istekao u {{ time(r.cancelUntil) }}. Ako ne možeš da
               dođeš, javi se lokalu.
             </p>
+          } @else if (r.status === 'SEATED') {
+            <p class="mt-6 border-t border-slate-800 pt-5 text-slate-300">
+              Dolazak je upisan. Prijatno!
+            </p>
+          } @else if (r.status === 'NO_SHOW') {
+            <p class="mt-6 border-t border-slate-800 pt-5 text-slate-300">
+              Rok za dolazak je istekao i sto je oslobođen. Ako ipak dolaziš, javi se konobaru: dok
+              je sto slobodan, može da te primi.
+            </p>
           } @else if (r.status === 'CANCELLED') {
             <p class="mt-6 border-t border-slate-800 pt-5 text-slate-300">
               Ova rezervacija je otkazana i sto više nije sačuvan za tebe.
@@ -155,12 +179,46 @@ export class ManageReservationPage {
     return !!reservation?.canCancel && Date.parse(reservation.cancelUntil) >= this.clock.now();
   });
 
+  /** Kod treba samo gostu koji tek dolazi. */
+  protected readonly pass = computed<CalendarEntry | null>(() => {
+    const reservation = this.reservation();
+    if (reservation?.status !== 'CONFIRMED' || !reservation.code) return null;
+    return { ...reservation, code: reservation.code, token: this.token };
+  });
+
   constructor() {
     // Lični link ne sme u pretraživače.
     const meta = inject(Meta);
     meta.updateTag({ name: 'robots', content: 'noindex' });
     this.destroyRef.onDestroy(() => meta.removeTag('name="robots"'));
     this.load();
+    interval(REFRESH_MS)
+      .pipe(
+        // Prolazna greška pri osvežavanju ne sme da skloni već prikazane podatke.
+        exhaustMap(() =>
+          this.isOpen() && !this.busy()
+            ? this.api.managed(this.token).pipe(catchError(() => EMPTY))
+            : EMPTY,
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe((reservation) => {
+        // Odgovor može da bude stariji od upravo poslatog otkazivanja.
+        if (this.isOpen() && !this.busy()) this.show(reservation);
+      });
+  }
+
+  private isOpen(): boolean {
+    const status = this.reservation()?.status;
+    return status === 'CONFIRMED' || status === 'SEATED';
+  }
+
+  private show(reservation: ManagedReservation): void {
+    this.reservation.set(reservation);
+    const { code, status, restaurantSlug } = reservation;
+    if (!code) return;
+    if (status === 'CONFIRMED') rememberCode({ ...reservation, code });
+    else forgetCode(restaurantSlug, code);
   }
 
   protected load(): void {
@@ -169,7 +227,7 @@ export class ManageReservationPage {
       .managed(this.token)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (reservation) => this.reservation.set(reservation),
+        next: (reservation) => this.show(reservation),
         error: (error: unknown) => this.error.set(errorMessage(error)),
       });
   }
@@ -185,7 +243,9 @@ export class ManageReservationPage {
         next: (reservation) => {
           this.busy.set(false);
           this.asking.set(false);
-          this.reservation.set(reservation);
+          const { restaurantSlug, code } = this.reservation()!;
+          if (code) forgetCode(restaurantSlug, code);
+          this.show(reservation);
         },
         error: (error: unknown) => {
           this.busy.set(false);

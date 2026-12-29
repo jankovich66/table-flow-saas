@@ -17,7 +17,7 @@ import { ChangeDetectionStrategy, Component, computed, input, signal } from '@an
       Sačuvaj ga. Preko njega vidiš rezervaciju i možeš da je otkažeš najkasnije 60 minuta pre
       početka.
     </p>
-    <button type="button" class="btn-primary mt-4 w-full" (click)="copy(field)">
+    <button type="button" class="btn-secondary mt-4 w-full" (click)="copy(field)">
       {{ copied() ? 'Link je kopiran' : 'Kopiraj link rezervacije' }}
     </button>
     <p role="status" class="sr-only">{{ copied() ? 'Link je kopiran' : '' }}</p>

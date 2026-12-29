@@ -8,6 +8,7 @@ import { PosModule } from './pos/pos.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { ReservationsModule } from './reservations/reservations.module';
 import { StaffModule } from './staff/staff.module';
+import { TableQrModule } from './table-qr/table-qr.module';
 import { RestaurantsModule } from './restaurants/restaurants.module';
 
 @Module({
@@ -21,6 +22,7 @@ import { RestaurantsModule } from './restaurants/restaurants.module';
     StaffModule,
     MenuModule,
     PosModule,
+    TableQrModule,
   ],
   controllers: [HealthController],
 })

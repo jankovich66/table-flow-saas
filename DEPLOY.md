@@ -182,6 +182,8 @@ Provera je na `http://localhost:3001/health`.
 
 - **Samo jedna instanca backenda.** WebSocket događaji i ograničenje prijava su u memoriji procesa. Za više instanci potreban je zajednički Redis.
 - **Besplatni planovi se uspavljuju.** Prvi zahtev posle pauze može da traje oko jednog minuta, a do tada se vidi „Server nije dostupan”.
+- **Dok server spava, stolovi se ne oslobađaju sami.** Automatski No-Show radi samo dok je server budan, a zaostale rezervacije obrađuje čim se probudi.
+- **QR nalepnice štampaj tek na konačnoj adresi sajta.** Adresa je deo QR koda, pa posle promene domena nalepnice moraju ponovo da se odštampaju.
 - **Jedna vremenska zona.** Svi lokali rade po vremenu `Europe/Belgrade`.
 
 ## Česti problemi

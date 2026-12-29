@@ -41,6 +41,11 @@ export const GUARD_MINUTES = 120;
 /** Ispod ovoga se sto ne otvara, a na zauzetom se pali upozorenje. */
 export const ALERT_MINUTES = 20;
 
+/** Gost je preko QR-a javio da je stigao, a za stolom još nema računa. */
+export const UNSERVED_MINUTES = 10;
+/** Dolazak može da se upiše najranije ovoliko pre početka; isto kao na serveru. */
+export const EARLY_MINUTES = 15;
+
 export function minutesUntil(iso: string, now: number): number {
   return (Date.parse(iso) - now) / MINUTE_MS;
 }
@@ -85,7 +90,6 @@ export function suggestTable(
   );
 }
 
-/** 1 osoba, 3 osobe, 5 osoba, 21 osoba. */
 /** "Marko Kostić" → "Marko K.", da stane na vrh kase. */
 export function shortName(name: string): string {
   const [first, ...rest] = name.trim().split(/\s+/);
@@ -93,6 +97,7 @@ export function shortName(name: string): string {
   return last ? `${first} ${[...last][0].toUpperCase()}.` : first;
 }
 
+/** 1 osoba, 3 osobe, 5 osoba, 21 osoba. */
 export function people(count: number): string {
   const few = [2, 3, 4].includes(count % 10) && ![12, 13, 14].includes(count % 100);
   return `${count} ${few ? 'osobe' : 'osoba'}`;

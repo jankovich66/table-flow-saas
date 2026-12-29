@@ -24,6 +24,13 @@ export const routes: Routes = [
       ),
   },
   {
+    // Kratko, da QR kod na nalepnici ima što krupnija polja.
+    path: 't/:token',
+    title: 'Potvrda dolaska | Table Flow',
+    loadComponent: () =>
+      import('./features/table-check-in/table-check-in.page').then((m) => m.TableCheckInPage),
+  },
+  {
     path: 'login',
     title: 'Prijava za osoblje | Table Flow',
     canActivate: [guestGuard],
@@ -63,6 +70,12 @@ export const routes: Routes = [
     canDeactivate: [unsavedChangesGuard],
     loadComponent: () =>
       import('./features/venue-settings/venue-settings.page').then((m) => m.VenueSettingsPage),
+  },
+  {
+    path: 'admin/qr',
+    title: 'QR nalepnice | Table Flow',
+    canActivate: [adminGuard],
+    loadComponent: () => import('./features/table-qr/table-qr.page').then((m) => m.TableQrPage),
   },
   {
     path: 'admin/menu',

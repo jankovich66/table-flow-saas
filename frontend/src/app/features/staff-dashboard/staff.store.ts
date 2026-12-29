@@ -26,7 +26,7 @@ import {
 import { RealtimeService } from '../../core/realtime/realtime.service';
 import { ClockService } from '../../core/time/clock.service';
 import { closingAfter } from '../../core/time/opening-hours';
-import { formatTime, toSelection } from '../../core/time/slot';
+import { formatLongDate, formatTime, toSelection } from '../../core/time/slot';
 import {
   CURRENT_WINDOW_MINUTES,
   currentFor,
@@ -65,6 +65,7 @@ export class StaffStore {
   readonly loadError = signal<string | null>(null);
   readonly busy = signal(false);
   readonly actionError = signal<string | null>(null);
+  readonly codeError = signal<string | null>(null);
   /** Potvrda poslednje akcije. */
   readonly message = signal<string | null>(null);
   readonly connection = this.realtime.status;
@@ -197,6 +198,34 @@ export class StaffStore {
     this.select({ tableId: reservation.tableId, reservationId: reservation.id });
   }
 
+  /** Otvara rezervaciju po kodu; dolazak se upisuje tek dugmetom u panelu. */
+  findByCode(code: string): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.message.set(null);
+    this.codeError.set(null);
+    this.reservationsApi.findByCode(code).subscribe({
+      next: (found) => {
+        this.busy.set(false);
+        const today = toSelection(new Date(this.clock.now())).date;
+        const { date } = toSelection(found.startTime);
+        if (date > today) {
+          this.message.set(
+            `Rezervacija je za ${formatLongDate(found.startTime)} u ${formatTime(found.startTime)}, sto ${found.tableNumber}.`,
+          );
+          return;
+        }
+        // Lista je možda učitana pre nego što je rezervacija napravljena.
+        this.reservations.update((all) => [...all.filter(({ id }) => id !== found.id), found]);
+        this.selectReservation(found);
+      },
+      error: (error: unknown) => {
+        this.busy.set(false);
+        this.codeError.set(errorMessage(error));
+      },
+    });
+  }
+
   closePanel(): void {
     this.selection.set(null);
     this.actionError.set(null);
@@ -254,6 +283,7 @@ export class StaffStore {
 
   private select(selection: Selection): void {
     if (this.busy()) return;
+    this.codeError.set(null);
     this.actionError.set(null);
     this.message.set(null);
     this.selection.set(selection);

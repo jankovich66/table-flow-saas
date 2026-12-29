@@ -16,6 +16,7 @@ import {
 } from '../generated/prisma/enums';
 import { MenuService } from '../menu/menu.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { restartArrivalWindow } from '../reservations/arrival-window';
 import {
   addMinutes,
   BLOCKING_STATUSES,
@@ -272,6 +273,7 @@ export class PosService {
             : await tx.reservation.findMany({
                 where: { orders: { some: { id: orderId } } },
               });
+        await restartArrivalWindow(tx, order.tableId);
         return { order, freed, reason };
       },
     );
@@ -323,6 +325,7 @@ async function payWhole(
         data: { status: ReservationStatus.COMPLETED },
       })
     : [];
+  await restartArrivalWindow(tx, order.tableId);
   return { order, freed };
 }
 

@@ -7,6 +7,7 @@ import {
   input,
 } from '@angular/core';
 import { Order } from '../../core/models/api.models';
+import { printSheet } from '../../shared/print-sheet';
 import { formatWhole } from '../../shared/whole-numbers';
 import { discounted, PAYMENT_LABEL } from './pos-view';
 
@@ -122,25 +123,12 @@ export class Receipt {
   protected readonly total = computed(() => discounted(this.subtotal(), this.discount()));
 
   /**
-   * Štampa samo ovaj predračun. Kopija ide direktno u body, a visina papira se
-   * meri, jer CSS ne ume da kaže "80 mm široko, visoko koliko treba".
+   * Visina papira se meri, jer CSS ne ume da kaže "80 mm široko, visoko koliko treba".
    */
   print(): void {
-    const sheet = document.createElement('div');
-    sheet.className = 'print-sheet';
-    sheet.append(this.host.nativeElement.cloneNode(true));
-    document.body.append(sheet);
-    const height = Math.ceil(sheet.getBoundingClientRect().height / PIXELS_PER_MM) + 2;
-    const page = document.createElement('style');
-    page.textContent = `@page { size: 80mm ${Math.max(height, 80)}mm; margin: 0; }`;
-    document.head.append(page);
-    document.body.classList.add('printing-sheet');
-    const cleanUp = () => {
-      sheet.remove();
-      page.remove();
-      document.body.classList.remove('printing-sheet');
-    };
-    window.addEventListener('afterprint', cleanUp, { once: true });
-    window.print();
+    printSheet(this.host.nativeElement, '80mm', (sheet) => {
+      const height = Math.ceil(sheet.getBoundingClientRect().height / PIXELS_PER_MM) + 2;
+      return `size: 80mm ${Math.max(height, 80)}mm; margin: 0;`;
+    });
   }
 }

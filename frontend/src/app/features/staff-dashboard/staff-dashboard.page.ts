@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { ClockService } from '../../core/time/clock.service';
 import { formatLongDate, formatTime } from '../../core/time/slot';
 import { ConnectionBadge } from '../../shared/connection-badge';
+import { GuestCode } from '../../shared/guest-code';
 import { Notice } from '../../shared/notice';
 import { FloorMap } from '../floor-plan/floor-map';
 import { StatusLegend } from '../floor-plan/status-legend';
@@ -15,6 +16,7 @@ import { TableActions } from './table-actions';
   imports: [
     ConnectionBadge,
     FloorMap,
+    GuestCode,
     Notice,
     ReservationList,
     StatusLegend,
@@ -33,6 +35,21 @@ import { TableActions } from './table-actions';
         </div>
         <p class="text-4xl font-extrabold text-white tabular-nums">{{ clockTime() }}</p>
       </header>
+      @if (!liveOnly()) {
+        <app-guest-code
+          class="mt-4 block"
+          [busy]="store.busy()"
+          (searched)="store.findByCode($event)"
+        />
+      }
+      @if (store.codeError(); as message) {
+        <app-notice
+          class="mt-3"
+          [message]="message"
+          actionLabel="U redu"
+          (action)="store.codeError.set(null)"
+        />
+      }
 
       @if (store.loadError(); as message) {
         <app-notice

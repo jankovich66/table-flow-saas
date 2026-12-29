@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { formatCountdown, formatLongDate, formatTime } from '../../core/time/slot';
+import { ArrivalPass } from '../../shared/arrival-pass';
+import { CalendarEntry } from '../../shared/calendar-file';
 import { Drawer } from '../../shared/drawer';
 import { ManageLink } from './manage-link';
 import { BookingForm } from './booking-form';
@@ -10,7 +12,7 @@ const LAST_MINUTE_MS = 60_000;
 
 @Component({
   selector: 'app-booking-drawer',
-  imports: [BookingForm, Drawer, ManageLink],
+  imports: [ArrivalPass, BookingForm, Drawer, ManageLink],
   template: `
     @let state = booking.state();
     <app-drawer
@@ -50,6 +52,13 @@ const LAST_MINUTE_MS = 60_000;
           </button>
         }
         @case ('confirmed') {
+          @if (pass(); as entry) {
+            <app-arrival-pass
+              class="mt-6"
+              [entry]="entry"
+              [arrivalDeadline]="state.reservation.arrivalDeadline"
+            />
+          }
           <dl class="mt-6 grid grid-cols-[auto_1fr] gap-x-6 gap-y-3" role="status">
             <dt class="text-slate-400">Lokal</dt>
             <dd class="text-white">{{ floor.restaurant()?.name }}</dd>
@@ -82,6 +91,22 @@ export class BookingDrawer {
     return state.step === 'confirmed'
       ? 'Rezervacija je potvrđena'
       : `Sto ${state.table.tableNumber}`;
+  });
+  protected readonly pass = computed<CalendarEntry | null>(() => {
+    const state = this.booking.state();
+    const restaurant = this.floor.restaurant();
+    if (state.step !== 'confirmed' || !restaurant) return null;
+    const { startTime, endTime, code, manageToken } = state.reservation;
+    return {
+      restaurantName: restaurant.name,
+      address: restaurant.address,
+      city: restaurant.city,
+      tableNumber: state.table.tableNumber,
+      startTime,
+      endTime,
+      code,
+      token: manageToken,
+    };
   });
   protected readonly slotLabel = computed(() => {
     const start = this.floor.slotStart();

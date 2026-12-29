@@ -7,6 +7,7 @@ import {
   Reservation,
   TableAvailability,
 } from '../../core/models/api.models';
+import { rememberCode } from '../../core/saved-codes';
 import { ClockService } from '../../core/time/clock.service';
 import { FloorPlanStore } from './floor-plan.store';
 
@@ -137,6 +138,8 @@ export class BookingStore implements OnDestroy {
       next: (reservation) => {
         this.submitting.set(false);
         this.clearSaved();
+        const restaurantSlug = this.floor.restaurant()?.slug;
+        if (restaurantSlug) rememberCode({ ...reservation, restaurantSlug });
         this.current.set({ step: 'confirmed', table: state.table, reservation });
         this.floor.refresh();
       },

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { ReservationStatus, StaffReservation } from '../../core/models/api.models';
 import { formatTime } from '../../core/time/slot';
-import { guestLabel, STATUS_LABEL } from './reservation-view';
+import { guestLabel, statusText } from './reservation-view';
 
 const STATUS_COLOR: Record<ReservationStatus, string> = {
   HELD: 'text-amber-300',
@@ -30,9 +30,7 @@ const STATUS_COLOR: Record<ReservationStatus, string> = {
             </span>
             <span class="min-w-0">
               <span class="block truncate font-semibold text-white">{{ guest(r) }}</span>
-              <span class="text-sm" [class]="statusColor[r.status]">{{
-                statusLabel[r.status]
-              }}</span>
+              <span class="text-sm" [class]="statusColor[r.status]">{{ statusText(r) }}</span>
             </span>
             <span class="text-right text-sm text-slate-300">
               <span class="block font-bold text-white">Sto {{ r.tableNumber }}</span>
@@ -51,6 +49,6 @@ export class ReservationList {
 
   protected readonly time = formatTime;
   protected readonly guest = guestLabel;
-  protected readonly statusLabel = STATUS_LABEL;
+  protected readonly statusText = statusText;
   protected readonly statusColor = STATUS_COLOR;
 }

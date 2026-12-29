@@ -47,6 +47,11 @@ export class ReservationsApi {
     return this.http.get<StaffReservation[]>(this.url, { params: { date } });
   }
 
+  /** Samo za osoblje: rezervacija po kodu koji je gost rekao. */
+  findByCode(code: string): Observable<StaffReservation> {
+    return this.http.post<StaffReservation>(`${this.url}/find-by-code`, { code });
+  }
+
   /** Samo za osoblje. */
   walkIn(request: WalkInRequest): Observable<Reservation> {
     return this.http.post<Reservation>(`${this.url}/walk-in`, request);

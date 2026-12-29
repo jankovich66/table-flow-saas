@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { VenueSettingsApi } from '../../core/api/venue-settings.api';
 import { AuthStore } from '../../core/auth/auth.store';
@@ -20,6 +21,8 @@ const venue: VenueSettings = {
   imageUrl: null,
   venueType: 'RESTAURANT',
   bookingMode: 'RESERVATIONS_AND_LIVE',
+  noShowGraceMinutes: 15,
+  qrCheckInEnabled: false,
   upcomingReservations: 0,
   upcomingOutsideHours: 0,
 };
@@ -80,10 +83,31 @@ describe('VenueSettingsPage', () => {
     api.get.and.returnValue(of(venue));
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         { provide: VenueSettingsApi, useValue: api },
         { provide: AuthStore, useValue: { verify } },
       ],
     });
+  });
+
+  it('menja rok za dolazak i uključuje QR potvrdu', () => {
+    api.update.and.returnValue(of({ ...venue, noShowGraceMinutes: null, qrCheckInEnabled: true }));
+    const { fixture, root, submit } = open();
+    const grace = root.querySelector<HTMLSelectElement>('#grace')!;
+    expect(grace.selectedOptions[0].textContent).toContain('15 minuta');
+    grace.selectedIndex = grace.options.length - 1;
+    grace.dispatchEvent(new Event('change'));
+    root.querySelector<HTMLInputElement>('[formControlName=qrCheckInEnabled]')!.click();
+    fixture.detectChanges();
+    submit();
+    expect(api.update.calls.mostRecent().args[0]).toEqual(
+      jasmine.objectContaining({
+        name: 'Kafana',
+        noShowGraceMinutes: null,
+        qrCheckInEnabled: true,
+      }),
+    );
+    expect(root.textContent).toContain('Podešavanja su sačuvana');
   });
 
   it('čuva izmene, a ispražnjena polja briše', () => {

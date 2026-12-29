@@ -7,6 +7,7 @@ import { assertValidLayout } from '../src/floor-layout/layout-validation';
 import {
   BookingMode,
   FixtureType,
+  Prisma,
   PrismaClient,
   ReservationStatus,
   TableShape,
@@ -14,6 +15,7 @@ import {
   VenueType,
 } from '../src/generated/prisma/client';
 import { checkOpeningHours } from '../src/reservations/opening-hours';
+import { newReservationCode } from '../src/reservations/reservation-code';
 import { BLOCKING_STATUSES } from '../src/reservations/reservation-rules';
 
 const TIME_ZONE = 'Europe/Belgrade';
@@ -566,6 +568,14 @@ async function seed(
               guest.status === ReservationStatus.HELD
                 ? new Date(now.getTime() + 10 * 60 * 1000)
                 : null,
+            // Kao pri potvrdi; već započete ostaju bez koda i bez roka.
+            code:
+              guest.status === ReservationStatus.CONFIRMED && startTime > now
+                ? await freeCode(tx, restaurant.id)
+                : null,
+            arrivalDeadline: null,
+            checkedInAt: null,
+            checkInMethod: null,
           };
           await tx.reservation.upsert({
             where: { id },
@@ -645,6 +655,18 @@ async function seed(
       `${await prisma.reservation.count()} rezervacija, ` +
       `${await prisma.user.count()} korisnika.`,
   );
+}
+
+async function freeCode(
+  tx: Prisma.TransactionClient,
+  restaurantId: string,
+): Promise<string> {
+  for (;;) {
+    const code = newReservationCode();
+    if (!(await tx.reservation.count({ where: { restaurantId, code } }))) {
+      return code;
+    }
+  }
 }
 
 async function main(): Promise<void> {

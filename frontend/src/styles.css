@@ -60,12 +60,11 @@
   }
 }
 
-/* Predračun za termalni štampač; van štampe se kopija samo meri. */
+/* Predračun ili nalepnice; van štampe se kopija samo meri. */
 .print-sheet {
   position: fixed;
   top: 0;
   left: -200mm;
-  width: 80mm;
 }
 .print-sheet > * {
   margin-inline: auto;

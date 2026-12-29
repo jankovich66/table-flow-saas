@@ -204,6 +204,7 @@ describe('POS kasa', () => {
     reservations = jasmine.createSpyObj<ReservationsApi>('ReservationsApi', [
       'setStatus',
       'reassignTable',
+      'findByCode',
     ]);
     restaurants = jasmine.createSpyObj<RestaurantsApi>('RestaurantsApi', ['availability']);
     TestBed.configureTestingModule({
@@ -246,6 +247,64 @@ describe('POS kasa', () => {
       pick(1);
       pick(1);
       expect(api.open.calls.allArgs()).toEqual([['t1', undefined]]);
+    });
+
+    it('kod gosta prikazuje rezervaciju, a dolazak upisuje tek dugme', () => {
+      const late = upcoming(1, -20, { status: 'NO_SHOW' });
+      reservations.findByCode.and.returnValue(of(late));
+      store.findByCode('4958');
+      expect(store.selectedTable()?.id).toBe('t1');
+      expect(store.waiting()).toBe(late);
+      expect(store.tooEarlyUntil()).toBeNull();
+      expect(reservations.setStatus).not.toHaveBeenCalled();
+      expect(api.open).not.toHaveBeenCalled();
+
+      reservations.setStatus.and.returnValue(of({} as Reservation));
+      api.open.and.returnValue(of(order(1)));
+      store.seatGuest(store.waiting()!);
+      expect(reservations.setStatus).toHaveBeenCalledOnceWith(late.id, 'SEATED');
+      expect(api.open).toHaveBeenCalledOnceWith('t1');
+    });
+
+    it('nađena rezervacija nestaje kada joj istekne rok', () => {
+      const guest = upcoming(1, -14);
+      state.reservations = [guest];
+      reservations.findByCode.and.returnValue(of({ ...guest }));
+      store.findByCode('4958');
+      expect(store.waiting()?.id).toBe(guest.id);
+      state = { ...state, reservations: [] };
+      store.refresh();
+      expect(store.waiting()).toBeNull();
+    });
+
+    it('po kodu javlja da je prerano i da prethodni gost nije platio', () => {
+      reservations.findByCode.and.returnValue(of(upcoming(1, 60)));
+      store.findByCode('4958');
+      expect(store.tooEarlyUntil()).not.toBeNull();
+      reservations.findByCode.and.returnValue(of(upcoming(2, -5)));
+      store.findByCode('7391');
+      expect(store.waiting()).toBeNull();
+      expect(store.message()).toContain('otvoren račun');
+      reservations.findByCode.and.returnValue(refused());
+      store.findByCode('1000');
+      expect(store.error()).toBe('Odbijeno');
+    });
+
+    it('opominje na goste koji su stigli preko QR-a, a nemaju račun', () => {
+      const guest = (tableNumber: number, since: number, method: 'QR' | 'STAFF' = 'QR') =>
+        upcoming(tableNumber, -30, {
+          id: `q${tableNumber}-${since}-${method}`,
+          status: 'SEATED',
+          checkInMethod: method,
+          checkedInAt: minutes(-since),
+        });
+      state.reservations = [guest(1, 11), guest(3, 9), guest(3, 20, 'STAFF'), guest(2, 30)];
+      store.refresh();
+      expect(store.unserved().map(({ tableNumber }) => tableNumber)).toEqual([1]);
+      store.showTableOf(store.unserved()[0]);
+      expect(store.selectedTable()?.id).toBe('t1');
+      expect(store.arrivedByQr()?.tableNumber).toBe(1);
+      expect(api.open).not.toHaveBeenCalled();
     });
 
     it('rezervisan sto otvara tek kada gost stigne', () => {

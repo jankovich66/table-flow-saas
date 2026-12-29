@@ -4,13 +4,24 @@ import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { TableStatusNotifier } from '../realtime/table-status-notifier.service';
 import { checkOpeningHours } from '../reservations/opening-hours';
-import { RestaurantDto } from './dto/restaurant.dto';
 import {
   UpdateVenueSettingsDto,
   VenueSettingsDto,
 } from './dto/venue-settings.dto';
 import { RESTAURANT_FIELDS } from './restaurants.service';
 import { assertUsableHours } from './usable-hours';
+
+/** Uz javne podatke lokala, i ono što vidi samo administrator. */
+const SETTINGS_FIELDS = {
+  ...RESTAURANT_FIELDS,
+  noShowGraceMinutes: true,
+  qrCheckInEnabled: true,
+} as const;
+
+type SavedSettings = Omit<
+  VenueSettingsDto,
+  'upcomingReservations' | 'upcomingOutsideHours'
+>;
 
 @Injectable()
 export class VenueSettingsService {
@@ -23,7 +34,7 @@ export class VenueSettingsService {
   async get(restaurantId: string): Promise<VenueSettingsDto> {
     const venue = await this.prisma.restaurant.findUniqueOrThrow({
       where: { id: restaurantId },
-      select: RESTAURANT_FIELDS,
+      select: SETTINGS_FIELDS,
     });
     return this.withUpcoming(venue);
   }
@@ -38,7 +49,7 @@ export class VenueSettingsService {
       const venue = await tx.restaurant.update({
         where: { id: restaurantId },
         data: dto,
-        select: RESTAURANT_FIELDS,
+        select: SETTINGS_FIELDS,
       });
       assertUsableHours(venue, venue.defaultReservationDurationMinutes);
       const released =
@@ -60,7 +71,7 @@ export class VenueSettingsService {
     return this.withUpcoming(venue);
   }
 
-  private async withUpcoming(venue: RestaurantDto): Promise<VenueSettingsDto> {
+  private async withUpcoming(venue: SavedSettings): Promise<VenueSettingsDto> {
     const upcoming = await this.prisma.reservation.findMany({
       where: {
         restaurantId: venue.id,

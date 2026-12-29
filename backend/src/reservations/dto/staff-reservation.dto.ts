@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsISO8601, Matches } from 'class-validator';
+import { CheckInMethod } from '../../generated/prisma/enums';
 import { ReservationDto } from './reservation.dto';
 
 export class ListReservationsQueryDto {
@@ -17,4 +18,15 @@ export class ListReservationsQueryDto {
 export class StaffReservationDto extends ReservationDto {
   @ApiProperty()
   tableNumber!: number;
+
+  @ApiProperty({ type: Date, nullable: true })
+  checkedInAt!: Date | null;
+
+  @ApiProperty({
+    enum: CheckInMethod,
+    enumName: 'CheckInMethod',
+    nullable: true,
+    description: 'QR: gost je sam potvrdio dolazak za stolom',
+  })
+  checkInMethod!: CheckInMethod | null;
 }

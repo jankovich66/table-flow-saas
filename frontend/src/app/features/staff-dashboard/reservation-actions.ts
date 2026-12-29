@@ -15,7 +15,7 @@ import {
   extensionBlockedBy,
   guestLabel,
   isSeated,
-  STATUS_LABEL,
+  statusText,
 } from './reservation-view';
 
 const EXTENSIONS = [30, 60] as const;
@@ -46,7 +46,7 @@ interface Question {
         </dd>
       }
       <dt class="text-slate-400">Status</dt>
-      <dd class="text-white">{{ statusLabel[r.status] }}</dd>
+      <dd class="text-white">{{ statusText(r) }}</dd>
       @if (r.status === 'HELD') {
         <dt class="text-slate-400">Ističe za</dt>
         <dd class="text-amber-200 tabular-nums">{{ countdown() }}</dd>
@@ -110,6 +110,13 @@ interface Question {
         >
           Otkaži
         </button>
+      } @else if (r.status === 'NO_SHOW' && canCheckIn()) {
+        <p class="text-slate-300">
+          Rok za dolazak je istekao. Ako je sto još slobodan, gost može da sedne.
+        </p>
+        <button type="button" class="btn-primary h-14" [disabled]="busy()" (click)="arrived.emit()">
+          Gost je ipak stigao
+        </button>
       } @else if (seated()) {
         <button
           type="button"
@@ -165,7 +172,7 @@ export class ReservationActions {
   readonly cancelled = output<void>();
 
   protected readonly noShowQuestion: Question = {
-    text: 'Sto se odmah oslobađa, a ovo ne može da se vrati. Gost se nije pojavio?',
+    text: 'Sto se odmah oslobađa. Ako gost ipak stigne, možeš da ga primiš dok je sto slobodan. Gost se nije pojavio?',
     confirm: 'Da, nije se pojavio',
     action: 'no-show',
   };
@@ -222,7 +229,7 @@ export class ReservationActions {
   protected readonly countdown = computed(() =>
     formatCountdown(Date.parse(this.reservation().expiresAt ?? '') - this.clock.now()),
   );
-  protected readonly statusLabel = STATUS_LABEL;
+  protected readonly statusText = statusText;
   protected readonly time = formatTime;
 
   protected answer({ action }: Question): void {

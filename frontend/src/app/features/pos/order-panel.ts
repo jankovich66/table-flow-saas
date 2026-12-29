@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
 import { Order, OrderItem } from '../../core/models/api.models';
-import { formatTime } from '../../core/time/slot';
+import { formatLongDate, formatTime } from '../../core/time/slot';
 import { formatWhole, parseWhole } from '../../shared/whole-numbers';
 import { DISCOUNTS, people } from './pos-view';
 import { PosStore } from './pos.store';
@@ -15,6 +15,14 @@ import { PosStore } from './pos.store';
           <p class="text-sm text-slate-400">od {{ time(order.openedAt) }}, {{ order.openedBy }}</p>
         }
       </header>
+      @if (store.arrivedByQr(); as guest) {
+        <p class="mt-2 rounded-lg bg-emerald-950 px-3 py-2 text-sm text-emerald-100">
+          {{ guest.guestName ?? 'Gost' }}, {{ people(guest.guestCount) }}. Potvrđeno preko QR-a
+          @if (guest.checkedInAt) {
+            u {{ time(guest.checkedInAt) }}
+          }
+        </p>
+      }
       @if (store.alert(); as next) {
         <section
           role="alert"
@@ -248,12 +256,25 @@ import { PosStore } from './pos.store';
           <span class="font-semibold text-white">{{ guest.guestName ?? 'gosta' }}</span>,
           {{ time(guest.startTime) }}–{{ time(guest.endTime) }}, {{ people(guest.guestCount) }}.
         </p>
-        <button type="button" class="btn-primary mt-4 h-14" (click)="store.seatGuest(guest)">
-          Gost je stigao, otvori račun
-        </button>
-        <button type="button" class="btn-secondary mt-2" (click)="store.startMoving(guest)">
-          Prebaci rezervaciju na drugi sto
-        </button>
+        @if (store.tooEarlyUntil(); as from) {
+          <p class="mt-4 text-amber-200">
+            Dolazak može da se upiše od {{ time(from) }}, {{ date(from) }}.
+          </p>
+        } @else {
+          @if (guest.status === 'NO_SHOW') {
+            <p class="mt-4 text-amber-200">
+              Rok za dolazak je istekao. Ako je sto još slobodan, gost može da sedne.
+            </p>
+          }
+          <button type="button" class="btn-primary mt-4 h-14" (click)="store.seatGuest(guest)">
+            Gost je stigao, otvori račun
+          </button>
+        }
+        @if (guest.status === 'CONFIRMED') {
+          <button type="button" class="btn-secondary mt-2" (click)="store.startMoving(guest)">
+            Prebaci rezervaciju na drugi sto
+          </button>
+        }
       } @else {
         <p class="mt-4 text-slate-300">Za ovaj sto nema otvorenog računa.</p>
         <button
@@ -279,6 +300,7 @@ export class OrderPanel {
   protected readonly discounts = DISCOUNTS;
   protected readonly whole = formatWhole;
   protected readonly time = formatTime;
+  protected readonly date = formatLongDate;
   protected readonly people = people;
 
   /** Jedan komad nema ko da podeli. */

@@ -38,4 +38,14 @@ export class ConfirmedReservationDto extends ReservationDto {
     description: 'Tajni deo linka za gosta; server ga vraća samo ovde',
   })
   manageToken!: string;
+
+  @ApiProperty({ example: '4958', description: 'Gost ga kaže konobaru' })
+  code!: string;
+
+  @ApiProperty({
+    type: Date,
+    nullable: true,
+    description: 'Do kada se sto čuva gostu koji kasni',
+  })
+  arrivalDeadline!: Date | null;
 }
